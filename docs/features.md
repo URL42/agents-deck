@@ -194,6 +194,21 @@ can turn on the Mac's dictation this way.
 
 The API is `POST /v1/agents/{id}/dictate` ([protocol.md](protocol.md)).
 
+## Read an agent's whole answer
+
+On a 4" board (LCD-4, LCD-4B), an agent's card shows the start of its last answer once it has
+finished. Tap it (it says **read all »**) and the answer opens on a page of its own, all of it, with
+its paragraphs and bullets. Scroll with your finger; a flick keeps it going. The bar on the right
+shows where you are. **back**, the BOOT button or a swipe right takes you back to the card. You can
+keep talking to the agent while you read.
+
+The page shows the answer as plain text: Markdown marks such as bold and code fences go, bullets
+stay. The deck keeps up to 24,000 characters of each answer; a longer one ends in "…". The board
+asks for it only when you open the page, a few kilobytes at a time, so other boards and every
+other screen are unaffected. Any board can read it with the `view` scope.
+
+The API is `GET /v1/agents/{id}/reply` ([protocol.md](protocol.md)).
+
 ## MCP: one agent runs the others
 
 The deck is an MCP server, so one agent (Claude Code, for example) can orchestrate the others: list

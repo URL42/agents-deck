@@ -1014,6 +1014,7 @@ type Frame struct {
 	//	*Frame_QueueList
 	//	*Frame_MachineList
 	//	*Frame_LinkList
+	//	*Frame_ReplyPage
 	//	*Frame_CertRequest
 	//	*Frame_CertIssued
 	//	*Frame_WifiConfig
@@ -1025,6 +1026,7 @@ type Frame struct {
 	//	*Frame_ListMachines
 	//	*Frame_GetLinks
 	//	*Frame_Dictate
+	//	*Frame_GetReply
 	Body          isFrame_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1434,6 +1436,15 @@ func (x *Frame) GetLinkList() *LinkList {
 	return nil
 }
 
+func (x *Frame) GetReplyPage() *ReplyPage {
+	if x != nil {
+		if x, ok := x.Body.(*Frame_ReplyPage); ok {
+			return x.ReplyPage
+		}
+	}
+	return nil
+}
+
 func (x *Frame) GetCertRequest() *CertRequest {
 	if x != nil {
 		if x, ok := x.Body.(*Frame_CertRequest); ok {
@@ -1528,6 +1539,15 @@ func (x *Frame) GetDictate() *Dictate {
 	if x != nil {
 		if x, ok := x.Body.(*Frame_Dictate); ok {
 			return x.Dictate
+		}
+	}
+	return nil
+}
+
+func (x *Frame) GetGetReply() *GetReply {
+	if x != nil {
+		if x, ok := x.Body.(*Frame_GetReply); ok {
+			return x.GetReply
 		}
 	}
 	return nil
@@ -1701,6 +1721,10 @@ type Frame_LinkList struct {
 	LinkList *LinkList `protobuf:"bytes,57,opt,name=link_list,json=linkList,proto3,oneof"` // reply to GetLinks
 }
 
+type Frame_ReplyPage struct {
+	ReplyPage *ReplyPage `protobuf:"bytes,58,opt,name=reply_page,json=replyPage,proto3,oneof"` // reply to GetReply
+}
+
 type Frame_CertRequest struct {
 	// Pairing and Wi-Fi (docs/link/protocol.md, "Pairing and Wi-Fi"). Not
 	// web API commands: they set up the board itself.
@@ -1752,6 +1776,10 @@ type Frame_GetLinks struct {
 
 type Frame_Dictate struct {
 	Dictate *Dictate `protobuf:"bytes,73,opt,name=dictate,proto3,oneof"` // POST /v1/agents/{id}/dictate
+}
+
+type Frame_GetReply struct {
+	GetReply *GetReply `protobuf:"bytes,74,opt,name=get_reply,json=getReply,proto3,oneof"` // GET /v1/agents/{id}/reply, a page at a time
 }
 
 func (*Frame_Hello) isFrame_Body() {}
@@ -1834,6 +1862,8 @@ func (*Frame_MachineList) isFrame_Body() {}
 
 func (*Frame_LinkList) isFrame_Body() {}
 
+func (*Frame_ReplyPage) isFrame_Body() {}
+
 func (*Frame_CertRequest) isFrame_Body() {}
 
 func (*Frame_CertIssued) isFrame_Body() {}
@@ -1855,6 +1885,8 @@ func (*Frame_ListMachines) isFrame_Body() {}
 func (*Frame_GetLinks) isFrame_Body() {}
 
 func (*Frame_Dictate) isFrame_Body() {}
+
+func (*Frame_GetReply) isFrame_Body() {}
 
 type Hello struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2550,7 +2582,7 @@ type Agent struct {
 	ProjectFolder  string                 `protobuf:"bytes,42,opt,name=project_folder,json=projectFolder,proto3" json:"project_folder,omitempty"`         // the project folder it matched, in full; "" for none
 	Pet            *Pet                   `protobuf:"bytes,43,opt,name=pet,proto3" json:"pet,omitempty"`                                                  // its pet; unset while Agent pets is off
 	OutUntilMs     int64                  `protobuf:"varint,44,opt,name=out_until_ms,json=outUntilMs,proto3" json:"out_until_ms,omitempty"`               // its account (or its model) is out of usage until then; 0 = not out
-	LastAnswer     string                 `protobuf:"bytes,45,opt,name=last_answer,json=lastAnswer,proto3" json:"last_answer,omitempty"`                  // its reply that ended its latest finished turn, as plain text
+	LastAnswer     string                 `protobuf:"bytes,45,opt,name=last_answer,json=lastAnswer,proto3" json:"last_answer,omitempty"`                  // its reply that ended its latest finished turn, as plain text (all of it: GetReply)
 	LastAnswerAtMs int64                  `protobuf:"varint,46,opt,name=last_answer_at_ms,json=lastAnswerAtMs,proto3" json:"last_answer_at_ms,omitempty"` // when it gave that reply; 0 = no answer yet
 	// Multi-node: the machine it runs on (card), its tag (the id is <id>@<tag>)
 	// and whether that machine can be reached now (tile): false = show it grey
@@ -6606,11 +6638,146 @@ func (x *Dictate) GetAction() DictateDo {
 	return DictateDo_DICTATE_START
 }
 
+// GetReply asks for a page of the agent's last answer, whole and with its
+// lines (Agent.last_answer is its first 160 bytes, on one line). The deck
+// answers a ReplyPage, or a Result: 204 before the agent has answered, 404
+// for an unknown agent.
+type GetReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Offset        uint32                 `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"` // in bytes, into the reply's UTF-8 text: 0, then each page's offset + its length
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetReply) Reset() {
+	*x = GetReply{}
+	mi := &file_agentsdeck_link_v1_link_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetReply) ProtoMessage() {}
+
+func (x *GetReply) ProtoReflect() protoreflect.Message {
+	mi := &file_agentsdeck_link_v1_link_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetReply.ProtoReflect.Descriptor instead.
+func (*GetReply) Descriptor() ([]byte, []int) {
+	return file_agentsdeck_link_v1_link_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *GetReply) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *GetReply) GetOffset() uint32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+// ReplyPage is up to 2,999 bytes of the reply from offset, cut between
+// characters; lines end in "\n". Ask for the next page until offset plus the
+// text's length reaches total. A changed at_ms is a newer reply: start over.
+type ReplyPage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Offset        uint32                 `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	Total         uint32                 `protobuf:"varint,3,opt,name=total,proto3" json:"total,omitempty"`           // the whole reply's length in bytes
+	AtMs          int64                  `protobuf:"varint,4,opt,name=at_ms,json=atMs,proto3" json:"at_ms,omitempty"` // when the agent gave it (Agent.last_answer_at_ms)
+	Text          string                 `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReplyPage) Reset() {
+	*x = ReplyPage{}
+	mi := &file_agentsdeck_link_v1_link_proto_msgTypes[76]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReplyPage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReplyPage) ProtoMessage() {}
+
+func (x *ReplyPage) ProtoReflect() protoreflect.Message {
+	mi := &file_agentsdeck_link_v1_link_proto_msgTypes[76]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReplyPage.ProtoReflect.Descriptor instead.
+func (*ReplyPage) Descriptor() ([]byte, []int) {
+	return file_agentsdeck_link_v1_link_proto_rawDescGZIP(), []int{76}
+}
+
+func (x *ReplyPage) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *ReplyPage) GetOffset() uint32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ReplyPage) GetTotal() uint32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *ReplyPage) GetAtMs() int64 {
+	if x != nil {
+		return x.AtMs
+	}
+	return 0
+}
+
+func (x *ReplyPage) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
 var File_agentsdeck_link_v1_link_proto protoreflect.FileDescriptor
 
 const file_agentsdeck_link_v1_link_proto_rawDesc = "" +
 	"\n" +
-	"\x1dagentsdeck/link/v1/link.proto\x12\x12agentsdeck.link.v1\"\xf8\x18\n" +
+	"\x1dagentsdeck/link/v1/link.proto\x12\x12agentsdeck.link.v1\"\xf5\x19\n" +
 	"\x05Frame\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\rR\x03seq\x121\n" +
 	"\x05hello\x18\n" +
@@ -6656,7 +6823,9 @@ const file_agentsdeck_link_v1_link_proto_rawDesc = "" +
 	"\n" +
 	"queue_list\x187 \x01(\v2\x1d.agentsdeck.link.v1.QueueListH\x00R\tqueueList\x12D\n" +
 	"\fmachine_list\x188 \x01(\v2\x1f.agentsdeck.link.v1.MachineListH\x00R\vmachineList\x12;\n" +
-	"\tlink_list\x189 \x01(\v2\x1c.agentsdeck.link.v1.LinkListH\x00R\blinkList\x12D\n" +
+	"\tlink_list\x189 \x01(\v2\x1c.agentsdeck.link.v1.LinkListH\x00R\blinkList\x12>\n" +
+	"\n" +
+	"reply_page\x18: \x01(\v2\x1d.agentsdeck.link.v1.ReplyPageH\x00R\treplyPage\x12D\n" +
 	"\fcert_request\x18< \x01(\v2\x1f.agentsdeck.link.v1.CertRequestH\x00R\vcertRequest\x12A\n" +
 	"\vcert_issued\x18= \x01(\v2\x1e.agentsdeck.link.v1.CertIssuedH\x00R\n" +
 	"certIssued\x12A\n" +
@@ -6671,7 +6840,8 @@ const file_agentsdeck_link_v1_link_proto_rawDesc = "" +
 	"\thatch_pet\x18F \x01(\v2\x1c.agentsdeck.link.v1.HatchPetH\x00R\bhatchPet\x12G\n" +
 	"\rlist_machines\x18G \x01(\v2 .agentsdeck.link.v1.ListMachinesH\x00R\flistMachines\x12;\n" +
 	"\tget_links\x18H \x01(\v2\x1c.agentsdeck.link.v1.GetLinksH\x00R\bgetLinks\x127\n" +
-	"\adictate\x18I \x01(\v2\x1b.agentsdeck.link.v1.DictateH\x00R\adictateB\x06\n" +
+	"\adictate\x18I \x01(\v2\x1b.agentsdeck.link.v1.DictateH\x00R\adictate\x12;\n" +
+	"\tget_reply\x18J \x01(\v2\x1c.agentsdeck.link.v1.GetReplyH\x00R\bgetReplyB\x06\n" +
 	"\x04body\"\xf5\x01\n" +
 	"\x05Hello\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\rR\bprotocol\x12\x19\n" +
@@ -7031,7 +7201,16 @@ const file_agentsdeck_link_v1_link_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"[\n" +
 	"\aDictate\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x125\n" +
-	"\x06action\x18\x02 \x01(\x0e2\x1d.agentsdeck.link.v1.DictateDoR\x06action*v\n" +
+	"\x06action\x18\x02 \x01(\x0e2\x1d.agentsdeck.link.v1.DictateDoR\x06action\"=\n" +
+	"\bGetReply\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\rR\x06offset\"}\n" +
+	"\tReplyPage\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\rR\x06offset\x12\x14\n" +
+	"\x05total\x18\x03 \x01(\rR\x05total\x12\x13\n" +
+	"\x05at_ms\x18\x04 \x01(\x03R\x04atMs\x12\x12\n" +
+	"\x04text\x18\x05 \x01(\tR\x04text*v\n" +
 	"\x05Input\x12\x15\n" +
 	"\x11INPUT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fINPUT_BUTTON\x10\x01\x12\x11\n" +
@@ -7162,7 +7341,7 @@ func file_agentsdeck_link_v1_link_proto_rawDescGZIP() []byte {
 }
 
 var file_agentsdeck_link_v1_link_proto_enumTypes = make([]protoimpl.EnumInfo, 17)
-var file_agentsdeck_link_v1_link_proto_msgTypes = make([]protoimpl.MessageInfo, 75)
+var file_agentsdeck_link_v1_link_proto_msgTypes = make([]protoimpl.MessageInfo, 77)
 var file_agentsdeck_link_v1_link_proto_goTypes = []any{
 	(Input)(0),             // 0: agentsdeck.link.v1.Input
 	(Scope)(0),             // 1: agentsdeck.link.v1.Scope
@@ -7256,6 +7435,8 @@ var file_agentsdeck_link_v1_link_proto_goTypes = []any{
 	(*FirmwareStatus)(nil), // 89: agentsdeck.link.v1.FirmwareStatus
 	(*Project)(nil),        // 90: agentsdeck.link.v1.Project
 	(*Dictate)(nil),        // 91: agentsdeck.link.v1.Dictate
+	(*GetReply)(nil),       // 92: agentsdeck.link.v1.GetReply
+	(*ReplyPage)(nil),      // 93: agentsdeck.link.v1.ReplyPage
 }
 var file_agentsdeck_link_v1_link_proto_depIdxs = []int32{
 	18, // 0: agentsdeck.link.v1.Frame.hello:type_name -> agentsdeck.link.v1.Hello
@@ -7298,66 +7479,68 @@ var file_agentsdeck_link_v1_link_proto_depIdxs = []int32{
 	79, // 37: agentsdeck.link.v1.Frame.queue_list:type_name -> agentsdeck.link.v1.QueueList
 	75, // 38: agentsdeck.link.v1.Frame.machine_list:type_name -> agentsdeck.link.v1.MachineList
 	76, // 39: agentsdeck.link.v1.Frame.link_list:type_name -> agentsdeck.link.v1.LinkList
-	83, // 40: agentsdeck.link.v1.Frame.cert_request:type_name -> agentsdeck.link.v1.CertRequest
-	84, // 41: agentsdeck.link.v1.Frame.cert_issued:type_name -> agentsdeck.link.v1.CertIssued
-	85, // 42: agentsdeck.link.v1.Frame.wifi_config:type_name -> agentsdeck.link.v1.WifiConfig
-	86, // 43: agentsdeck.link.v1.Frame.net_status:type_name -> agentsdeck.link.v1.NetStatus
-	88, // 44: agentsdeck.link.v1.Frame.firmware_offer:type_name -> agentsdeck.link.v1.FirmwareOffer
-	89, // 45: agentsdeck.link.v1.Frame.firmware_status:type_name -> agentsdeck.link.v1.FirmwareStatus
-	87, // 46: agentsdeck.link.v1.Frame.link_config:type_name -> agentsdeck.link.v1.LinkConfig
-	46, // 47: agentsdeck.link.v1.Frame.hatch_pet:type_name -> agentsdeck.link.v1.HatchPet
-	47, // 48: agentsdeck.link.v1.Frame.list_machines:type_name -> agentsdeck.link.v1.ListMachines
-	48, // 49: agentsdeck.link.v1.Frame.get_links:type_name -> agentsdeck.link.v1.GetLinks
-	91, // 50: agentsdeck.link.v1.Frame.dictate:type_name -> agentsdeck.link.v1.Dictate
-	19, // 51: agentsdeck.link.v1.Hello.display:type_name -> agentsdeck.link.v1.Display
-	0,  // 52: agentsdeck.link.v1.Hello.inputs:type_name -> agentsdeck.link.v1.Input
-	1,  // 53: agentsdeck.link.v1.Welcome.scope:type_name -> agentsdeck.link.v1.Scope
-	26, // 54: agentsdeck.link.v1.SnapshotBegin.server:type_name -> agentsdeck.link.v1.Server
-	29, // 55: agentsdeck.link.v1.AgentChanged.agent:type_name -> agentsdeck.link.v1.Agent
-	3,  // 56: agentsdeck.link.v1.Agent.tool:type_name -> agentsdeck.link.v1.Tool
-	4,  // 57: agentsdeck.link.v1.Agent.status:type_name -> agentsdeck.link.v1.Status
-	30, // 58: agentsdeck.link.v1.Agent.activity:type_name -> agentsdeck.link.v1.Activity
-	31, // 59: agentsdeck.link.v1.Agent.waiting:type_name -> agentsdeck.link.v1.Prompt
-	33, // 60: agentsdeck.link.v1.Agent.tokens:type_name -> agentsdeck.link.v1.Tokens
-	34, // 61: agentsdeck.link.v1.Agent.context:type_name -> agentsdeck.link.v1.Context
-	35, // 62: agentsdeck.link.v1.Agent.hat:type_name -> agentsdeck.link.v1.Hat
-	38, // 63: agentsdeck.link.v1.Agent.subagents:type_name -> agentsdeck.link.v1.Subagent
-	36, // 64: agentsdeck.link.v1.Agent.account:type_name -> agentsdeck.link.v1.Account
-	90, // 65: agentsdeck.link.v1.Agent.project:type_name -> agentsdeck.link.v1.Project
-	37, // 66: agentsdeck.link.v1.Agent.pet:type_name -> agentsdeck.link.v1.Pet
-	5,  // 67: agentsdeck.link.v1.Prompt.kind:type_name -> agentsdeck.link.v1.PromptKind
-	32, // 68: agentsdeck.link.v1.Prompt.options:type_name -> agentsdeck.link.v1.Option
-	35, // 69: agentsdeck.link.v1.Pet.hat:type_name -> agentsdeck.link.v1.Hat
-	6,  // 70: agentsdeck.link.v1.SendPrompt.mode:type_name -> agentsdeck.link.v1.SendMode
-	7,  // 71: agentsdeck.link.v1.Magic.role:type_name -> agentsdeck.link.v1.MagicRole
-	8,  // 72: agentsdeck.link.v1.Magic.arrive:type_name -> agentsdeck.link.v1.Corner
-	8,  // 73: agentsdeck.link.v1.Magic.leave:type_name -> agentsdeck.link.v1.Corner
-	55, // 74: agentsdeck.link.v1.Limits.sets:type_name -> agentsdeck.link.v1.LimitSet
-	3,  // 75: agentsdeck.link.v1.LimitSet.tool:type_name -> agentsdeck.link.v1.Tool
-	9,  // 76: agentsdeck.link.v1.LimitSet.level:type_name -> agentsdeck.link.v1.LimitLevel
-	56, // 77: agentsdeck.link.v1.LimitSet.windows:type_name -> agentsdeck.link.v1.LimitWindow
-	9,  // 78: agentsdeck.link.v1.LimitWindow.level:type_name -> agentsdeck.link.v1.LimitLevel
-	58, // 79: agentsdeck.link.v1.Notices.notices:type_name -> agentsdeck.link.v1.Notice
-	10, // 80: agentsdeck.link.v1.Notice.kind:type_name -> agentsdeck.link.v1.NoticeKind
-	70, // 81: agentsdeck.link.v1.HatList.overrides:type_name -> agentsdeck.link.v1.HatOverride
-	72, // 82: agentsdeck.link.v1.LiveSessions.sessions:type_name -> agentsdeck.link.v1.LiveSession
-	74, // 83: agentsdeck.link.v1.AccountList.accounts:type_name -> agentsdeck.link.v1.AccountInfo
-	78, // 84: agentsdeck.link.v1.MachineList.machines:type_name -> agentsdeck.link.v1.MachineInfo
-	77, // 85: agentsdeck.link.v1.LinkList.links:type_name -> agentsdeck.link.v1.AgentLink
-	80, // 86: agentsdeck.link.v1.QueueList.prompts:type_name -> agentsdeck.link.v1.QueuedPrompt
-	82, // 87: agentsdeck.link.v1.RestoreResult.results:type_name -> agentsdeck.link.v1.Restored
-	11, // 88: agentsdeck.link.v1.NetStatus.transport:type_name -> agentsdeck.link.v1.Transport
-	12, // 89: agentsdeck.link.v1.NetStatus.wifi:type_name -> agentsdeck.link.v1.WifiState
-	13, // 90: agentsdeck.link.v1.NetStatus.ble:type_name -> agentsdeck.link.v1.BleState
-	14, // 91: agentsdeck.link.v1.NetStatus.uplink:type_name -> agentsdeck.link.v1.Uplink
-	14, // 92: agentsdeck.link.v1.LinkConfig.uplink:type_name -> agentsdeck.link.v1.Uplink
-	15, // 93: agentsdeck.link.v1.FirmwareStatus.state:type_name -> agentsdeck.link.v1.FirmwareState
-	16, // 94: agentsdeck.link.v1.Dictate.action:type_name -> agentsdeck.link.v1.DictateDo
-	95, // [95:95] is the sub-list for method output_type
-	95, // [95:95] is the sub-list for method input_type
-	95, // [95:95] is the sub-list for extension type_name
-	95, // [95:95] is the sub-list for extension extendee
-	0,  // [0:95] is the sub-list for field type_name
+	93, // 40: agentsdeck.link.v1.Frame.reply_page:type_name -> agentsdeck.link.v1.ReplyPage
+	83, // 41: agentsdeck.link.v1.Frame.cert_request:type_name -> agentsdeck.link.v1.CertRequest
+	84, // 42: agentsdeck.link.v1.Frame.cert_issued:type_name -> agentsdeck.link.v1.CertIssued
+	85, // 43: agentsdeck.link.v1.Frame.wifi_config:type_name -> agentsdeck.link.v1.WifiConfig
+	86, // 44: agentsdeck.link.v1.Frame.net_status:type_name -> agentsdeck.link.v1.NetStatus
+	88, // 45: agentsdeck.link.v1.Frame.firmware_offer:type_name -> agentsdeck.link.v1.FirmwareOffer
+	89, // 46: agentsdeck.link.v1.Frame.firmware_status:type_name -> agentsdeck.link.v1.FirmwareStatus
+	87, // 47: agentsdeck.link.v1.Frame.link_config:type_name -> agentsdeck.link.v1.LinkConfig
+	46, // 48: agentsdeck.link.v1.Frame.hatch_pet:type_name -> agentsdeck.link.v1.HatchPet
+	47, // 49: agentsdeck.link.v1.Frame.list_machines:type_name -> agentsdeck.link.v1.ListMachines
+	48, // 50: agentsdeck.link.v1.Frame.get_links:type_name -> agentsdeck.link.v1.GetLinks
+	91, // 51: agentsdeck.link.v1.Frame.dictate:type_name -> agentsdeck.link.v1.Dictate
+	92, // 52: agentsdeck.link.v1.Frame.get_reply:type_name -> agentsdeck.link.v1.GetReply
+	19, // 53: agentsdeck.link.v1.Hello.display:type_name -> agentsdeck.link.v1.Display
+	0,  // 54: agentsdeck.link.v1.Hello.inputs:type_name -> agentsdeck.link.v1.Input
+	1,  // 55: agentsdeck.link.v1.Welcome.scope:type_name -> agentsdeck.link.v1.Scope
+	26, // 56: agentsdeck.link.v1.SnapshotBegin.server:type_name -> agentsdeck.link.v1.Server
+	29, // 57: agentsdeck.link.v1.AgentChanged.agent:type_name -> agentsdeck.link.v1.Agent
+	3,  // 58: agentsdeck.link.v1.Agent.tool:type_name -> agentsdeck.link.v1.Tool
+	4,  // 59: agentsdeck.link.v1.Agent.status:type_name -> agentsdeck.link.v1.Status
+	30, // 60: agentsdeck.link.v1.Agent.activity:type_name -> agentsdeck.link.v1.Activity
+	31, // 61: agentsdeck.link.v1.Agent.waiting:type_name -> agentsdeck.link.v1.Prompt
+	33, // 62: agentsdeck.link.v1.Agent.tokens:type_name -> agentsdeck.link.v1.Tokens
+	34, // 63: agentsdeck.link.v1.Agent.context:type_name -> agentsdeck.link.v1.Context
+	35, // 64: agentsdeck.link.v1.Agent.hat:type_name -> agentsdeck.link.v1.Hat
+	38, // 65: agentsdeck.link.v1.Agent.subagents:type_name -> agentsdeck.link.v1.Subagent
+	36, // 66: agentsdeck.link.v1.Agent.account:type_name -> agentsdeck.link.v1.Account
+	90, // 67: agentsdeck.link.v1.Agent.project:type_name -> agentsdeck.link.v1.Project
+	37, // 68: agentsdeck.link.v1.Agent.pet:type_name -> agentsdeck.link.v1.Pet
+	5,  // 69: agentsdeck.link.v1.Prompt.kind:type_name -> agentsdeck.link.v1.PromptKind
+	32, // 70: agentsdeck.link.v1.Prompt.options:type_name -> agentsdeck.link.v1.Option
+	35, // 71: agentsdeck.link.v1.Pet.hat:type_name -> agentsdeck.link.v1.Hat
+	6,  // 72: agentsdeck.link.v1.SendPrompt.mode:type_name -> agentsdeck.link.v1.SendMode
+	7,  // 73: agentsdeck.link.v1.Magic.role:type_name -> agentsdeck.link.v1.MagicRole
+	8,  // 74: agentsdeck.link.v1.Magic.arrive:type_name -> agentsdeck.link.v1.Corner
+	8,  // 75: agentsdeck.link.v1.Magic.leave:type_name -> agentsdeck.link.v1.Corner
+	55, // 76: agentsdeck.link.v1.Limits.sets:type_name -> agentsdeck.link.v1.LimitSet
+	3,  // 77: agentsdeck.link.v1.LimitSet.tool:type_name -> agentsdeck.link.v1.Tool
+	9,  // 78: agentsdeck.link.v1.LimitSet.level:type_name -> agentsdeck.link.v1.LimitLevel
+	56, // 79: agentsdeck.link.v1.LimitSet.windows:type_name -> agentsdeck.link.v1.LimitWindow
+	9,  // 80: agentsdeck.link.v1.LimitWindow.level:type_name -> agentsdeck.link.v1.LimitLevel
+	58, // 81: agentsdeck.link.v1.Notices.notices:type_name -> agentsdeck.link.v1.Notice
+	10, // 82: agentsdeck.link.v1.Notice.kind:type_name -> agentsdeck.link.v1.NoticeKind
+	70, // 83: agentsdeck.link.v1.HatList.overrides:type_name -> agentsdeck.link.v1.HatOverride
+	72, // 84: agentsdeck.link.v1.LiveSessions.sessions:type_name -> agentsdeck.link.v1.LiveSession
+	74, // 85: agentsdeck.link.v1.AccountList.accounts:type_name -> agentsdeck.link.v1.AccountInfo
+	78, // 86: agentsdeck.link.v1.MachineList.machines:type_name -> agentsdeck.link.v1.MachineInfo
+	77, // 87: agentsdeck.link.v1.LinkList.links:type_name -> agentsdeck.link.v1.AgentLink
+	80, // 88: agentsdeck.link.v1.QueueList.prompts:type_name -> agentsdeck.link.v1.QueuedPrompt
+	82, // 89: agentsdeck.link.v1.RestoreResult.results:type_name -> agentsdeck.link.v1.Restored
+	11, // 90: agentsdeck.link.v1.NetStatus.transport:type_name -> agentsdeck.link.v1.Transport
+	12, // 91: agentsdeck.link.v1.NetStatus.wifi:type_name -> agentsdeck.link.v1.WifiState
+	13, // 92: agentsdeck.link.v1.NetStatus.ble:type_name -> agentsdeck.link.v1.BleState
+	14, // 93: agentsdeck.link.v1.NetStatus.uplink:type_name -> agentsdeck.link.v1.Uplink
+	14, // 94: agentsdeck.link.v1.LinkConfig.uplink:type_name -> agentsdeck.link.v1.Uplink
+	15, // 95: agentsdeck.link.v1.FirmwareStatus.state:type_name -> agentsdeck.link.v1.FirmwareState
+	16, // 96: agentsdeck.link.v1.Dictate.action:type_name -> agentsdeck.link.v1.DictateDo
+	97, // [97:97] is the sub-list for method output_type
+	97, // [97:97] is the sub-list for method input_type
+	97, // [97:97] is the sub-list for extension type_name
+	97, // [97:97] is the sub-list for extension extendee
+	0,  // [0:97] is the sub-list for field type_name
 }
 
 func init() { file_agentsdeck_link_v1_link_proto_init() }
@@ -7406,6 +7589,7 @@ func file_agentsdeck_link_v1_link_proto_init() {
 		(*Frame_QueueList)(nil),
 		(*Frame_MachineList)(nil),
 		(*Frame_LinkList)(nil),
+		(*Frame_ReplyPage)(nil),
 		(*Frame_CertRequest)(nil),
 		(*Frame_CertIssued)(nil),
 		(*Frame_WifiConfig)(nil),
@@ -7417,6 +7601,7 @@ func file_agentsdeck_link_v1_link_proto_init() {
 		(*Frame_ListMachines)(nil),
 		(*Frame_GetLinks)(nil),
 		(*Frame_Dictate)(nil),
+		(*Frame_GetReply)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -7424,7 +7609,7 @@ func file_agentsdeck_link_v1_link_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agentsdeck_link_v1_link_proto_rawDesc), len(file_agentsdeck_link_v1_link_proto_rawDesc)),
 			NumEnums:      17,
-			NumMessages:   75,
+			NumMessages:   77,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -161,6 +161,7 @@ the request's `seq`: `Result` (the web API's status code and error text) or a ty
 | `MagicView {agent_ids}` | `POST /v1/magic/view` | act | `Result` |
 | `SetHat {agent_id or folder, shape, color, automatic}` | `POST /v1/agents/{id}/hat`, `POST /v1/hats` | act | `Result` |
 | `HatchPet {agent_id}` | `POST /v1/agents/{id}/pet/hatch` | act | `Result`: 204 when the agent's egg hatched; 409 if it isn't ready (`Pet.ready`). Frame field 70 |
+| `GetReply {agent_id, offset}` | `GET /v1/agents/{id}/reply` | view | `ReplyPage {agent_id, offset, total, at_ms, text}`: up to 2,999 bytes of the reply from `offset` (fewer on a board with smaller frames), cut between characters; ask again from `offset` plus the text's length until it reaches `total`, and start over when `at_ms` changes. `Result` 204 before the agent has answered. Frame fields 74 and 58 |
 | `Dictate {agent_id, action}` | `POST /v1/agents/{id}/dictate` | act | `Result`: 204; 409 when dictation isn't set up on the Mac; 422 for `DICTATE_ENTER` into a session the deck can't type into. Offer it only when `SnapshotBegin`'s `Server.dictation` is set. Frame field 73 |
 | `Dismiss`, `Resume` `{agent_id}` | `POST /v1/agents/{id}/dismiss`, `…/resume` | admin | `Result` |
 | `Handoff {agent_id, account}` | `POST /v1/agents/{id}/handoff` | admin | `Result` (200 when it started) |

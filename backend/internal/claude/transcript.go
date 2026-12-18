@@ -247,13 +247,22 @@ func followAnswer(e *store.Entry, l line, ends bool) bool {
 // CommitAnswer makes the reply of the turn that just ended the agent's
 // LastAnswer, when it has any text. It reports whether that changed.
 func CommitAnswer(e *store.Entry) bool {
-	text := model.AnswerText(e.Answer)
+	text, md := model.AnswerText(e.Answer), e.Answer
 	e.Answer, e.AnswerID = "", ""
-	// The store keeps the answer redacted, so compare it so.
-	if text == "" || redact.String(text) == e.A.LastAnswer && e.AnswerAt.Equal(e.A.LastAnswerAt) {
+	if text == "" {
+		return false
+	}
+	// The store keeps the answer redacted, so compare it so. The same answer
+	// read again after a restart (LastAnswer is saved, Reply isn't) still
+	// gives back the whole reply.
+	if redact.String(text) == e.A.LastAnswer && e.AnswerAt.Equal(e.A.LastAnswerAt) {
+		if e.Reply == "" {
+			e.Reply = redact.String(model.ReplyText(md))
+		}
 		return false
 	}
 	e.A.LastAnswer, e.A.LastAnswerAt = text, e.AnswerAt
+	e.Reply = redact.String(model.ReplyText(md))
 	if e.A.LastAnswerAt.IsZero() {
 		e.A.LastAnswerAt = Now()
 	}

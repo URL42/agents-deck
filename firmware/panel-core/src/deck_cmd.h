@@ -32,6 +32,14 @@ constexpr bool kCanDictate = true;
 constexpr bool kCanDictate = false;
 #endif
 
+// Whether this firmware's Deck Link can ask for an agent's whole last answer
+// (GetReply, Frame field 74).
+#ifdef agentsdeck_link_v1_Frame_get_reply_tag
+constexpr bool kCanReply = true;
+#else
+constexpr bool kCanReply = false;
+#endif
+
 // "send" stays offered this long after you stop talking.
 constexpr uint32_t kEnterOfferMs = 30000;
 

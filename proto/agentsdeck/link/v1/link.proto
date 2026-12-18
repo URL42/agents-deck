@@ -63,6 +63,7 @@ message Frame {
     QueueList queue_list = 55;     // reply to Queue (listing)
     MachineList machine_list = 56;  // reply to ListMachines
     LinkList link_list = 57;        // reply to GetLinks
+    ReplyPage reply_page = 58;      // reply to GetReply
 
     // Pairing and Wi-Fi (docs/link/protocol.md, "Pairing and Wi-Fi"). Not
     // web API commands: they set up the board itself.
@@ -87,6 +88,7 @@ message Frame {
     ListMachines list_machines = 71;  // GET /v1/machines
     GetLinks get_links = 72;          // GET /v1/links
     Dictate dictate = 73;             // POST /v1/agents/{id}/dictate
+    GetReply get_reply = 74;          // GET /v1/agents/{id}/reply, a page at a time
   }
 }
 
@@ -254,7 +256,7 @@ message Agent {
   string project_folder = 42;  // the project folder it matched, in full; "" for none
   Pet pet = 43;                // its pet; unset while Agent pets is off
   int64 out_until_ms = 44;     // its account (or its model) is out of usage until then; 0 = not out
-  string last_answer = 45;       // its reply that ended its latest finished turn, as plain text
+  string last_answer = 45;       // its reply that ended its latest finished turn, as plain text (all of it: GetReply)
   int64 last_answer_at_ms = 46;  // when it gave that reply; 0 = no answer yet
   // Multi-node: the machine it runs on (card), its tag (the id is <id>@<tag>)
   // and whether that machine can be reached now (tile): false = show it grey
@@ -783,4 +785,26 @@ enum DictateDo {
   DICTATE_START = 0;
   DICTATE_STOP = 1;
   DICTATE_ENTER = 2;
+}
+
+// ---- an agent's whole reply, to read (Frame fields 74 and 58) ---------------
+
+// GetReply asks for a page of the agent's last answer, whole and with its
+// lines (Agent.last_answer is its first 160 bytes, on one line). The deck
+// answers a ReplyPage, or a Result: 204 before the agent has answered, 404
+// for an unknown agent.
+message GetReply {
+  string agent_id = 1;
+  uint32 offset = 2;  // in bytes, into the reply's UTF-8 text: 0, then each page's offset + its length
+}
+
+// ReplyPage is up to 2,999 bytes of the reply from offset, cut between
+// characters; lines end in "\n". Ask for the next page until offset plus the
+// text's length reaches total. A changed at_ms is a newer reply: start over.
+message ReplyPage {
+  string agent_id = 1;
+  uint32 offset = 2;
+  uint32 total = 3;   // the whole reply's length in bytes
+  int64 at_ms = 4;    // when the agent gave it (Agent.last_answer_at_ms)
+  string text = 5;
 }

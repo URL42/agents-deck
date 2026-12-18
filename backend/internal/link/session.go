@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
 
@@ -797,6 +798,7 @@ var Routes = map[string]string{
 	"handoff":        "POST /v1/agents/{id}/handoff",
 	"hatch_pet":      "POST /v1/agents/{id}/pet/hatch",
 	"dictate":        "POST /v1/agents/{id}/dictate",
+	"get_reply":      "GET /v1/agents/{id}/reply",
 
 	"list_accounts": "GET /v1/accounts",
 }
@@ -957,6 +959,18 @@ func (s *Session) command(f *linkpb.Frame) error {
 		method, path = http.MethodPost, agentPath(b.Interrupt.AgentId, "interrupt")
 	case *linkpb.Frame_Dismiss:
 		method, path = http.MethodPost, agentPath(b.Dismiss.AgentId, "dismiss")
+	case *linkpb.Frame_GetReply:
+		g := b.GetReply
+		return s.typed(f.Seq, agentPath(g.AgentId, "reply"), func(raw []byte) *linkpb.Frame {
+			var r struct {
+				Text string
+				At   time.Time
+			}
+			_ = json.Unmarshal(raw, &r)
+			text, off := replyPage(r.Text, int(g.Offset), s.maxFrame)
+			return &linkpb.Frame{Body: &linkpb.Frame_ReplyPage{ReplyPage: &linkpb.ReplyPage{
+				AgentId: g.AgentId, Offset: uint32(off), Total: uint32(len(r.Text)), AtMs: ms(r.At), Text: text}}}
+		})
 	case *linkpb.Frame_Dictate:
 		do := ""
 		switch b.Dictate.Action {
@@ -1052,4 +1066,29 @@ var ErrClosed = errors.New("link closed")
 func utcOffset() int32 {
 	_, off := time.Now().Zone()
 	return int32(off)
+}
+
+// replyPage is the page of a reply from offset (moved back to the start of
+// its character, if it falls inside one): at most ReplyPage.text's limit,
+// less on a board whose frames are smaller, and never ending inside a
+// character. It returns the text and where it starts.
+func replyPage(reply string, offset, maxFrame int) (string, int) {
+	if offset > len(reply) {
+		offset = len(reply)
+	}
+	for offset > 0 && offset < len(reply) && !utf8.RuneStart(reply[offset]) {
+		offset--
+	}
+	n := 2999 // ReplyPage.text max_size 3000, less the terminator
+	if room := maxFrame - 64; room < n {
+		n = room
+	}
+	end := offset + n
+	if end >= len(reply) {
+		return reply[offset:], offset
+	}
+	for end > offset && !utf8.RuneStart(reply[end]) {
+		end--
+	}
+	return reply[offset:end], offset
 }

@@ -31,7 +31,7 @@ var limits = map[string]limit{
 	"Pet.name": {size: 16}, "Pet.stage": {size: 8}, "Pet.mood": {size: 8},
 	"Subagent.id": {size: 12}, "Subagent.title": {size: 64}, "Subagent.type": {size: 24}, "Subagent.tool": {size: 24},
 	"Answer.agent_id": {size: 12}, "Answer.prompt_id": {size: 16}, "Answer.key": {size: 8},
-	"Focus.agent_id": {size: 12}, "Interrupt.agent_id": {size: 12}, "SendPrompt.agent_id": {size: 12}, "SendPrompt.text": {size: 384}, "Queue.agent_id": {size: 12}, "Queue.cancel_id": {size: 8}, "Dismiss.agent_id": {size: 12}, "Resume.agent_id": {size: 12}, "HatchPet.agent_id": {size: 12}, "Dictate.agent_id": {size: 12},
+	"Focus.agent_id": {size: 12}, "Interrupt.agent_id": {size: 12}, "SendPrompt.agent_id": {size: 12}, "SendPrompt.text": {size: 384}, "Queue.agent_id": {size: 12}, "Queue.cancel_id": {size: 8}, "Dismiss.agent_id": {size: 12}, "Resume.agent_id": {size: 12}, "HatchPet.agent_id": {size: 12}, "Dictate.agent_id": {size: 12}, "GetReply.agent_id": {size: 12}, "ReplyPage.agent_id": {size: 12}, "ReplyPage.text": {size: 3000},
 	"Move.agent_id": {size: 12}, "MoveAttention.agent_id": {size: 12}, "Order.agent_ids": {size: 12, count: 32}, "Stash.agent_ids": {size: 12, count: 16}, "MagicView.agent_ids": {size: 12, count: 16},
 	"SetHat.agent_id": {size: 12}, "SetHat.folder": {size: 128}, "SetHat.shape": {size: 16}, "SetHat.color": {size: 12},
 	"AddLive.session_id": {size: 40},

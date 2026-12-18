@@ -721,7 +721,7 @@ typedef struct _agentsdeck_link_v1_Agent {
     bool has_pet;
     agentsdeck_link_v1_Pet pet; /* its pet; unset while Agent pets is off */
     int64_t out_until_ms; /* its account (or its model) is out of usage until then; 0 = not out */
-    char last_answer[160]; /* its reply that ended its latest finished turn, as plain text */
+    char last_answer[160]; /* its reply that ended its latest finished turn, as plain text (all of it: GetReply) */
     int64_t last_answer_at_ms; /* when it gave that reply; 0 = no answer yet */
     /* Multi-node: the machine it runs on (card), its tag (the id is <id>@<tag>)
  and whether that machine can be reached now (tile): false = show it grey
@@ -751,6 +751,26 @@ typedef struct _agentsdeck_link_v1_Dictate {
     char agent_id[12];
     agentsdeck_link_v1_DictateDo action;
 } agentsdeck_link_v1_Dictate;
+
+/* GetReply asks for a page of the agent's last answer, whole and with its
+ lines (Agent.last_answer is its first 160 bytes, on one line). The deck
+ answers a ReplyPage, or a Result: 204 before the agent has answered, 404
+ for an unknown agent. */
+typedef struct _agentsdeck_link_v1_GetReply {
+    char agent_id[12];
+    uint32_t offset; /* in bytes, into the reply's UTF-8 text: 0, then each page's offset + its length */
+} agentsdeck_link_v1_GetReply;
+
+/* ReplyPage is up to 2,999 bytes of the reply from offset, cut between
+ characters; lines end in "\n". Ask for the next page until offset plus the
+ text's length reaches total. A changed at_ms is a newer reply: start over. */
+typedef struct _agentsdeck_link_v1_ReplyPage {
+    char agent_id[12];
+    uint32_t offset;
+    uint32_t total; /* the whole reply's length in bytes */
+    int64_t at_ms; /* when the agent gave it (Agent.last_answer_at_ms) */
+    char text[3000];
+} agentsdeck_link_v1_ReplyPage;
 
 typedef struct _agentsdeck_link_v1_Frame {
     uint32_t seq;
@@ -800,6 +820,7 @@ typedef struct _agentsdeck_link_v1_Frame {
         agentsdeck_link_v1_QueueList queue_list; /* reply to Queue (listing) */
         agentsdeck_link_v1_MachineList machine_list; /* reply to ListMachines */
         agentsdeck_link_v1_LinkList link_list; /* reply to GetLinks */
+        agentsdeck_link_v1_ReplyPage reply_page; /* reply to GetReply */
         /* Pairing and Wi-Fi (docs/link/protocol.md, "Pairing and Wi-Fi"). Not
      web API commands: they set up the board itself. */
         agentsdeck_link_v1_CertRequest cert_request; /* board → deck, over USB serial only: a certificate for my own key */
@@ -820,6 +841,7 @@ typedef struct _agentsdeck_link_v1_Frame {
         agentsdeck_link_v1_ListMachines list_machines; /* GET /v1/machines */
         agentsdeck_link_v1_GetLinks get_links; /* GET /v1/links */
         agentsdeck_link_v1_Dictate dictate; /* POST /v1/agents/{id}/dictate */
+        agentsdeck_link_v1_GetReply get_reply; /* GET /v1/agents/{id}/reply, a page at a time */
     } body;
 } agentsdeck_link_v1_Frame;
 
@@ -993,6 +1015,8 @@ extern "C" {
 #define agentsdeck_link_v1_Dictate_action_ENUMTYPE agentsdeck_link_v1_DictateDo
 
 
+
+
 /* Initializer values for message structs */
 #define agentsdeck_link_v1_Frame_init_default    {0, 0, {agentsdeck_link_v1_Hello_init_default}}
 #define agentsdeck_link_v1_Hello_init_default    {0, "", "", "", false, agentsdeck_link_v1_Display_init_default, 0, {_agentsdeck_link_v1_Input_MIN, _agentsdeck_link_v1_Input_MIN, _agentsdeck_link_v1_Input_MIN, _agentsdeck_link_v1_Input_MIN}, 0}
@@ -1069,6 +1093,8 @@ extern "C" {
 #define agentsdeck_link_v1_FirmwareStatus_init_default {_agentsdeck_link_v1_FirmwareState_MIN, 0, ""}
 #define agentsdeck_link_v1_Project_init_default  {"", ""}
 #define agentsdeck_link_v1_Dictate_init_default  {"", _agentsdeck_link_v1_DictateDo_MIN}
+#define agentsdeck_link_v1_GetReply_init_default {"", 0}
+#define agentsdeck_link_v1_ReplyPage_init_default {"", 0, 0, 0, ""}
 #define agentsdeck_link_v1_Frame_init_zero       {0, 0, {agentsdeck_link_v1_Hello_init_zero}}
 #define agentsdeck_link_v1_Hello_init_zero       {0, "", "", "", false, agentsdeck_link_v1_Display_init_zero, 0, {_agentsdeck_link_v1_Input_MIN, _agentsdeck_link_v1_Input_MIN, _agentsdeck_link_v1_Input_MIN, _agentsdeck_link_v1_Input_MIN}, 0}
 #define agentsdeck_link_v1_Display_init_zero     {0, 0, 0}
@@ -1144,6 +1170,8 @@ extern "C" {
 #define agentsdeck_link_v1_FirmwareStatus_init_zero {_agentsdeck_link_v1_FirmwareState_MIN, 0, ""}
 #define agentsdeck_link_v1_Project_init_zero     {"", ""}
 #define agentsdeck_link_v1_Dictate_init_zero     {"", _agentsdeck_link_v1_DictateDo_MIN}
+#define agentsdeck_link_v1_GetReply_init_zero    {"", 0}
+#define agentsdeck_link_v1_ReplyPage_init_zero   {"", 0, 0, 0, ""}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define agentsdeck_link_v1_Display_width_tag     1
@@ -1396,6 +1424,13 @@ extern "C" {
 #define agentsdeck_link_v1_AgentChanged_agent_tag 1
 #define agentsdeck_link_v1_Dictate_agent_id_tag  1
 #define agentsdeck_link_v1_Dictate_action_tag    2
+#define agentsdeck_link_v1_GetReply_agent_id_tag 1
+#define agentsdeck_link_v1_GetReply_offset_tag   2
+#define agentsdeck_link_v1_ReplyPage_agent_id_tag 1
+#define agentsdeck_link_v1_ReplyPage_offset_tag  2
+#define agentsdeck_link_v1_ReplyPage_total_tag   3
+#define agentsdeck_link_v1_ReplyPage_at_ms_tag   4
+#define agentsdeck_link_v1_ReplyPage_text_tag    5
 #define agentsdeck_link_v1_Frame_seq_tag         1
 #define agentsdeck_link_v1_Frame_hello_tag       10
 #define agentsdeck_link_v1_Frame_welcome_tag     11
@@ -1437,6 +1472,7 @@ extern "C" {
 #define agentsdeck_link_v1_Frame_queue_list_tag  55
 #define agentsdeck_link_v1_Frame_machine_list_tag 56
 #define agentsdeck_link_v1_Frame_link_list_tag   57
+#define agentsdeck_link_v1_Frame_reply_page_tag  58
 #define agentsdeck_link_v1_Frame_cert_request_tag 60
 #define agentsdeck_link_v1_Frame_cert_issued_tag 61
 #define agentsdeck_link_v1_Frame_wifi_config_tag 62
@@ -1448,6 +1484,7 @@ extern "C" {
 #define agentsdeck_link_v1_Frame_list_machines_tag 71
 #define agentsdeck_link_v1_Frame_get_links_tag   72
 #define agentsdeck_link_v1_Frame_dictate_tag     73
+#define agentsdeck_link_v1_Frame_get_reply_tag   74
 
 /* Struct field encoding specification for nanopb */
 #define agentsdeck_link_v1_Frame_FIELDLIST(X, a) \
@@ -1492,6 +1529,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,account_list,body.account_list),  54) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,queue_list,body.queue_list),  55) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,machine_list,body.machine_list),  56) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,link_list,body.link_list),  57) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,reply_page,body.reply_page),  58) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,cert_request,body.cert_request),  60) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,cert_issued,body.cert_issued),  61) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,wifi_config,body.wifi_config),  62) \
@@ -1502,7 +1540,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,link_config,body.link_config),  66) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,hatch_pet,body.hatch_pet),  70) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,list_machines,body.list_machines),  71) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,get_links,body.get_links),  72) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (body,dictate,body.dictate),  73)
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,dictate,body.dictate),  73) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,get_reply,body.get_reply),  74)
 #define agentsdeck_link_v1_Frame_CALLBACK NULL
 #define agentsdeck_link_v1_Frame_DEFAULT NULL
 #define agentsdeck_link_v1_Frame_body_hello_MSGTYPE agentsdeck_link_v1_Hello
@@ -1545,6 +1584,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,dictate,body.dictate),  73)
 #define agentsdeck_link_v1_Frame_body_queue_list_MSGTYPE agentsdeck_link_v1_QueueList
 #define agentsdeck_link_v1_Frame_body_machine_list_MSGTYPE agentsdeck_link_v1_MachineList
 #define agentsdeck_link_v1_Frame_body_link_list_MSGTYPE agentsdeck_link_v1_LinkList
+#define agentsdeck_link_v1_Frame_body_reply_page_MSGTYPE agentsdeck_link_v1_ReplyPage
 #define agentsdeck_link_v1_Frame_body_cert_request_MSGTYPE agentsdeck_link_v1_CertRequest
 #define agentsdeck_link_v1_Frame_body_cert_issued_MSGTYPE agentsdeck_link_v1_CertIssued
 #define agentsdeck_link_v1_Frame_body_wifi_config_MSGTYPE agentsdeck_link_v1_WifiConfig
@@ -1556,6 +1596,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,dictate,body.dictate),  73)
 #define agentsdeck_link_v1_Frame_body_list_machines_MSGTYPE agentsdeck_link_v1_ListMachines
 #define agentsdeck_link_v1_Frame_body_get_links_MSGTYPE agentsdeck_link_v1_GetLinks
 #define agentsdeck_link_v1_Frame_body_dictate_MSGTYPE agentsdeck_link_v1_Dictate
+#define agentsdeck_link_v1_Frame_body_get_reply_MSGTYPE agentsdeck_link_v1_GetReply
 
 #define agentsdeck_link_v1_Hello_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   protocol,          1) \
@@ -2134,6 +2175,21 @@ X(a, STATIC,   SINGULAR, UENUM,    action,            2)
 #define agentsdeck_link_v1_Dictate_CALLBACK NULL
 #define agentsdeck_link_v1_Dictate_DEFAULT NULL
 
+#define agentsdeck_link_v1_GetReply_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   agent_id,          1) \
+X(a, STATIC,   SINGULAR, UINT32,   offset,            2)
+#define agentsdeck_link_v1_GetReply_CALLBACK NULL
+#define agentsdeck_link_v1_GetReply_DEFAULT NULL
+
+#define agentsdeck_link_v1_ReplyPage_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   agent_id,          1) \
+X(a, STATIC,   SINGULAR, UINT32,   offset,            2) \
+X(a, STATIC,   SINGULAR, UINT32,   total,             3) \
+X(a, STATIC,   SINGULAR, INT64,    at_ms,             4) \
+X(a, STATIC,   SINGULAR, STRING,   text,              5)
+#define agentsdeck_link_v1_ReplyPage_CALLBACK NULL
+#define agentsdeck_link_v1_ReplyPage_DEFAULT NULL
+
 extern const pb_msgdesc_t agentsdeck_link_v1_Frame_msg;
 extern const pb_msgdesc_t agentsdeck_link_v1_Hello_msg;
 extern const pb_msgdesc_t agentsdeck_link_v1_Display_msg;
@@ -2209,6 +2265,8 @@ extern const pb_msgdesc_t agentsdeck_link_v1_FirmwareOffer_msg;
 extern const pb_msgdesc_t agentsdeck_link_v1_FirmwareStatus_msg;
 extern const pb_msgdesc_t agentsdeck_link_v1_Project_msg;
 extern const pb_msgdesc_t agentsdeck_link_v1_Dictate_msg;
+extern const pb_msgdesc_t agentsdeck_link_v1_GetReply_msg;
+extern const pb_msgdesc_t agentsdeck_link_v1_ReplyPage_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
 #define agentsdeck_link_v1_Frame_fields &agentsdeck_link_v1_Frame_msg
@@ -2286,6 +2344,8 @@ extern const pb_msgdesc_t agentsdeck_link_v1_Dictate_msg;
 #define agentsdeck_link_v1_FirmwareStatus_fields &agentsdeck_link_v1_FirmwareStatus_msg
 #define agentsdeck_link_v1_Project_fields &agentsdeck_link_v1_Project_msg
 #define agentsdeck_link_v1_Dictate_fields &agentsdeck_link_v1_Dictate_msg
+#define agentsdeck_link_v1_GetReply_fields &agentsdeck_link_v1_GetReply_msg
+#define agentsdeck_link_v1_ReplyPage_fields &agentsdeck_link_v1_ReplyPage_msg
 
 /* Maximum encoded size of messages (where known) */
 #define AGENTSDECK_LINK_V1_LINK_PB_H_MAX_SIZE    agentsdeck_link_v1_Frame_size
@@ -2310,6 +2370,7 @@ extern const pb_msgdesc_t agentsdeck_link_v1_Dictate_msg;
 #define agentsdeck_link_v1_Focus_size            13
 #define agentsdeck_link_v1_Frame_size            3992
 #define agentsdeck_link_v1_GetLinks_size         0
+#define agentsdeck_link_v1_GetReply_size         19
 #define agentsdeck_link_v1_GetState_size         0
 #define agentsdeck_link_v1_Handoff_size          30
 #define agentsdeck_link_v1_HatList_size          1732
@@ -2348,6 +2409,7 @@ extern const pb_msgdesc_t agentsdeck_link_v1_Dictate_msg;
 #define agentsdeck_link_v1_QueueList_size        454
 #define agentsdeck_link_v1_Queue_size            22
 #define agentsdeck_link_v1_QueuedPrompt_size     110
+#define agentsdeck_link_v1_ReplyPage_size        3038
 #define agentsdeck_link_v1_RestoreResult_size    3056
 #define agentsdeck_link_v1_Restore_size          208
 #define agentsdeck_link_v1_Restored_size         188

@@ -4,6 +4,7 @@
 #include <assert.h>
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 #include "../sim/fixture.h"
@@ -702,6 +703,191 @@ int main() {
     ui.cmdKind = DeckCmd::TalkEnter;
     bigResult(ui, 8, 422, 10000);
     assert(!strcmp(ui.toast, "press return on the Mac"));
+  }
+  // ---- the last answer, all of it (Screen::Reply): fetched a page at a time,
+  // wrapped as it comes, scrolled with a finger
+  {
+    using namespace big_ui;
+    static ReplyView v;
+    // A reply in three pages: paragraphs, bullets, characters of two and three bytes.
+    std::string reply = "Done: the login check moved.\n\n";
+    for (int i = 0; i < 60; i++) reply += "\xE2\x80\xA2 step " + std::to_string(i) + ": caf\xC3\xA9 r\xC3\xA9sum\xC3\xA9 na\xC3\xAFve words to wrap here\n";
+    reply += "\nThat's all.";
+    const uint32_t total = (uint32_t)reply.size();
+    replyOpen(v, "i", 30);
+    assert(v.state == ReplyState::Loading && v.want == 0);
+    v.seq = 5;
+    uint32_t off = 0;
+    int pages = 0;
+    while (v.want >= 0) {
+      assert((uint32_t)v.want == off);
+      uint32_t n = 1500;                                  // cut between characters, as the deck does
+      if (off + n > total) n = total - off;
+      while (off + n < total && ((unsigned char)reply[off + n] & 0xC0) == 0x80) n--;
+      replyAccept(v, "i", off, total, 111, reply.data() + off, n);
+      off += n;
+      pages++;
+      if (v.want >= 0) assert(v.state == ReplyState::Loading && v.lines > 0);   // shown while the rest comes
+    }
+    assert(pages >= 3 && v.state == ReplyState::Done && v.len == total && !strcmp(v.text, reply.c_str()) && !v.seq);
+    // Lines: whole characters, at most 30 of them, blank lines kept between paragraphs.
+    assert(v.line[0].len && !strncmp(v.text + v.line[0].start, "Done: the login check moved.", v.line[0].len));
+    assert(v.line[1].len == 0);
+    assert(!strncmp(v.text + v.line[2].start, "\xE2\x80\xA2 step 0:", 9));
+    for (int i = 0; i < v.lines; i++) {
+      const ReplyLine& l = v.line[i];
+      assert(((unsigned char)v.text[l.start] & 0xC0) != 0x80 || !l.len);
+      const uint32_t e = l.start + l.len;
+      assert(e == v.len || ((unsigned char)v.text[e] & 0xC0) != 0x80);
+      std::string t(v.text + l.start, l.len);
+      assert(utf8Len(t.c_str()) <= 30);
+      assert(t.empty() || (t.front() != ' ' && t.back() != ' '));          // broken at spaces, not inside words
+    }
+    assert(!strncmp(v.text + v.line[v.lines - 1].start, "That's all.", 11) && v.line[v.lines - 2].len == 0);
+    // A newer reply while it comes: start over. A page not asked for: ask again.
+    replyOpen(v, "i", 30);
+    replyAccept(v, "i", 0, total, 111, reply.data(), 1000);
+    assert(v.want == 1000);
+    replyAccept(v, "i", 1000, total + 5, 222, reply.data() + 1000, 1000);
+    assert(v.want == 0 && v.len == 0 && v.lines == 0);
+    replyAccept(v, "i", 600, total, 222, reply.data() + 600, 100);
+    assert(v.want == 0);
+    replyAccept(v, "j", 0, total, 222, reply.data(), 100);                   // another agent's: not this page's
+    assert(v.want == 0 && v.len == 0);
+    replyAccept(v, "i", 0, 10, 222, "0123456789", 10);
+    assert(v.state == ReplyState::Done && v.lines == 1 && v.want == -1);
+    // The same time but another length is another reply too (a shorter one: no
+    // writing past what was there); pages from elsewhere a few times: it gives up.
+    replyOpen(v, "i", 30);
+    replyAccept(v, "i", 0, total, 111, reply.data(), 1000);
+    replyAccept(v, "i", 900, 950, 111, reply.data() + 900, 50);
+    assert(v.want == 0 && v.len == 0);
+    for (int i = 0; i < 3; i++) {
+      replyAccept(v, "i", 500, total, 111, reply.data() + 500, 10);
+      assert(v.state == ReplyState::Loading && v.want == 0);
+    }
+    replyAccept(v, "i", 500, total, 111, reply.data() + 500, 10);
+    assert(v.state == ReplyState::Failed && v.want == -1);
+    // No answer yet (204), a page that never came, more than it can hold.
+    replyOpen(v, "i", 30);
+    v.seq = 9;
+    replyResult(v, 204);
+    assert(v.state == ReplyState::None && replyRows(v) == 1);
+    replyOpen(v, "i", 30);
+    assert(!replyTimedOut(v, 100000));                                         // not asked yet
+    v.want = -1;
+    v.seq = 0;                                                                 // asked, or it couldn't go: either way it ends
+    v.askedMs = 1000;
+    assert(!replyTimedOut(v, 1000 + kReplyWaitMs - 1) && replyTimedOut(v, 1000 + kReplyWaitMs));
+    assert(v.state == ReplyState::Failed);
+    replyOpen(v, "i", 30);
+    replyAccept(v, "i", 0, kReplyMaxBytes + 1, 1, "x", 1);
+    assert(v.state == ReplyState::TooLong && v.want == -1);
+    // Scrolling: the text follows the finger past the slop, stays in bounds,
+    // and glides on when let go while moving.
+    replyOpen(v, "i", 30);
+    replyAccept(v, "i", 0, total, 111, reply.data(), total);
+    const float max = replyMaxScroll(v, kLineM, 300);
+    assert(max == (float)(v.lines * kLineM - 300));
+    replyDown(v, 400, 0);
+    assert(!replyMove(v, 395, 10, 14, max));                                  // within the slop: maybe a tap
+    assert(replyMove(v, 380, 20, 14, max) && v.scroll == 0);
+    for (int i = 1; i <= 10; i++) replyMove(v, 380 - i * 20, 20 + i * 10, 14, max);
+    assert(v.scroll == 200 && v.velocity > 1.5f);
+    assert(replyUp(v, 120) && v.flinging);
+    float before = v.scroll;
+    uint32_t t = 120;
+    while (replyTick(v, t += 16, max)) assert(v.scroll >= before && v.scroll <= max);
+    assert(!v.flinging && v.scroll > 200 && v.scroll <= max);
+    replyDown(v, 100, 5000);                                                   // pulled far down: stops at the top
+    replyMove(v, 130, 5010, 14, max);
+    replyMove(v, 100 + 5000, 5020, 14, max);
+    assert(v.scroll == 0 && replyUp(v, 5200) && !v.flinging);                 // it had stopped: no glide
+
+    // On the card: the last answer opens it; back, BOOT and a swipe right go back to the card.
+    Fleet f = fleetOf({mk("i", 0, Status::Idle)});
+    f.serverTime = 1;
+    f.agents[0].lastIsAnswer = true;
+    snprintf(f.agents[0].lastPrompt, sizeof f.agents[0].lastPrompt, "%s", "Done: the login check moved. \xE2\x80\xA2 step 0");
+    PanelUi ui;
+    bigOpen(ui, f, 0);
+    const BigCard g = bigCard(S, f.agents[0], DeckScope::View);
+    assert(bigAnswerZone(S, ui, f.agents[0], g).h == 0);                      // a board without the page
+    ui.reply = &v;
+    replyClose(v);
+    const Rect z = bigAnswerZone(S, ui, f.agents[0], g);
+    assert(z.h > 0 && bigHit(S, ui, f, z.x + z.w / 2, z.y + z.h / 2, DeckScope::View).kind == Hit::Reply);
+    f.agents[0].lastIsAnswer = false;                                          // a last prompt opens nothing
+    assert(bigHit(S, ui, f, z.x + z.w / 2, z.y + z.h / 2, DeckScope::View).kind == Hit::None);
+    f.agents[0].lastIsAnswer = true;
+    DeckCommand c = tap(S, ui, f, z, DeckScope::View, 1000);
+    const BigReply rg = bigReplyGeom(S);
+    assert(c.cmd == DeckCmd::None && ui.screen == Screen::Reply && v.state == ReplyState::Loading && v.want == 0);
+    assert(v.per == rg.per && rg.per * FONT_M13.cellW <= rg.text.w && !strcmp(v.agent, "i"));
+    // Its Result: none yet. Other commands' results don't touch it.
+    v.seq = 31;
+    ui.cmdSeq = 0;
+    bigResult(ui, 31, 204, 1100);
+    assert(v.state == ReplyState::None && !ui.toast[0]);
+    // Drawn: a long reply, scrolled to the middle; the head stays clean over the text.
+    replyOpen(v, "i", rg.per);
+    replyAccept(v, "i", 0, total, 111, reply.data(), total);
+    v.scroll = bigReplyMax(S, v) / 2;
+    std::vector<uint16_t> buf(S.w * S.h);
+    Canvas cv{buf.data(), S.w, S.h};
+    PanelInput in{&f, LinkState::Live, "x", DeckScope::View, 2000, f.serverTime, &ui, 0, nullptr};
+    BigPanel(S).draw(cv, in);
+    const Theme T = deckTheme(false);
+    for (int x = rg.text.x; x < rg.text.x + rg.text.w; x++) assert(buf[(rg.text.y - 2) * S.w + x] == T.bg);
+    int inked = 0;
+    for (int y = rg.text.y; y < rg.text.y + rg.text.h; y++)
+      for (int x = rg.text.x; x < rg.text.x + rg.text.w; x++) inked += buf[y * S.w + x] != T.bg;
+    assert(inked > 1000);
+    // A tap on the text does nothing; tapping back goes to the card.
+    tap(S, ui, f, Rect{rg.text.x, rg.text.y + 100, 10, 10}, DeckScope::View, 3000);
+    assert(ui.screen == Screen::Reply);
+    c = tap(S, ui, f, rg.back, DeckScope::View, 4000);
+    assert(ui.screen == Screen::Card && v.state == ReplyState::Off);
+    tap(S, ui, f, z, DeckScope::View, 5000);
+    assert(ui.screen == Screen::Reply);
+    bigButton(ui, f);
+    assert(ui.screen == Screen::Card && v.state == ReplyState::Off);
+    tap(S, ui, f, z, DeckScope::View, 6000);
+    bigTouch(ui, S, f, true, 100, 300, DeckScope::View, 7000);
+    bigTouch(ui, S, f, true, 300, 305, DeckScope::View, 7050);
+    bigTouch(ui, S, f, false, 0, 0, DeckScope::View, 7100);
+    assert(ui.screen == Screen::Card);
+    // Talking to it while you read its answer keeps listening.
+    snprintf(ui.talkId, sizeof ui.talkId, "%s", "i");
+    ui.talkSince = 8000;
+    ui.screen = Screen::Reply;
+    assert(!talkShouldStop(ui, 9000));
+    ui.talkId[0] = '\0';
+    ui.screen = Screen::Card;
+    // A newer answer while it's open: the new one comes.
+    tap(S, ui, f, z, DeckScope::View, 8500);
+    assert(ui.screen == Screen::Reply);
+    replyAccept(v, "i", 0, 10, 111000, "0123456789", 10);
+    f.agents[0].lastAt = 111;
+    bigTick(ui, f, 8600);
+    assert(v.state == ReplyState::Done);
+    f.agents[0].lastAt = 222;
+    bigTick(ui, f, 8700);
+    assert(ui.screen == Screen::Reply && v.state == ReplyState::Loading && v.want == 0 && v.per == rg.per);
+    // The agent going away closes it.
+    f.count = 0;
+    bigTick(ui, f, 9000);
+    assert(ui.screen == Screen::Home && v.state == ReplyState::Off);
+  }
+  // ---- characters the fonts lack draw as ones they have: "•" as "·", not "?"
+  {
+    uint16_t a[8 * 18], b[8 * 18], q[8 * 18];
+    Canvas ca{a, 8, 18}, cb{b, 8, 18}, cq{q, 8, 18};
+    ca.fill(0); cb.fill(0); cq.fill(0);
+    ca.text(FONT_M13, 0, 0, "\xE2\x80\xA2", 0xFFFF);
+    cb.text(FONT_M13, 0, 0, "\xC2\xB7", 0xFFFF);
+    cq.text(FONT_M13, 0, 0, "?", 0xFFFF);
+    assert(!memcmp(a, b, sizeof a) && memcmp(a, q, sizeof a));
   }
   printf("ok  big layout\n");
   return 0;

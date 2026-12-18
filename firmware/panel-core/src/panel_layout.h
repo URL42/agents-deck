@@ -27,6 +27,7 @@
 #include "deck_cmd.h"
 #include "model.h"
 #include "net_model.h"
+#include "reply_view.h"
 
 constexpr uint32_t kToastMs = 3000;
 
@@ -55,12 +56,12 @@ enum class Swipe : uint8_t { Left, Right, Up, Down };
 static inline bool swipeAcross(int adx, int ady) { return adx * 10 > ady * 13; }
 
 // The screens of a square board.
-enum class Screen : uint8_t { Home, Card, Prompt };
+enum class Screen : uint8_t { Home, Card, Prompt, Reply };   // Reply: the last answer, all of it (big panels)
 
 // What lies under a point.
 // NeedsYou: the "Needs you" screen's mark among the page bars.
 // ConfirmYes, ConfirmNo: the two buttons of "interrupt?" over a card.
-enum class Hit : uint8_t { None, Tile, PageBar, Focus, Interrupt, Stop, Option, Send, Resume, NeedsYou, ConfirmYes, ConfirmNo, Hatch, Back, Talk, Enter };
+enum class Hit : uint8_t { None, Tile, PageBar, Focus, Interrupt, Stop, Option, Send, Resume, NeedsYou, ConfirmYes, ConfirmNo, Hatch, Back, Talk, Enter, Reply };
 
 struct PanelHit {
   Hit kind = Hit::None;
@@ -174,6 +175,10 @@ struct PanelUi {
   Attention* att = nullptr;
   bool needsYou = false;
 
+  // The page with an agent's whole last answer (reply_view.h, big panels):
+  // nullptr on a board without it.
+  ReplyView* reply = nullptr;
+
   // Usage limits are known: big homes keep the bottom row for the usage
   // readout in its corner (layout_big.h).
   bool usage = false;
@@ -251,7 +256,9 @@ constexpr uint32_t kTalkMaxMs = 120000;
 // words land in it and the mic goes off.
 static inline bool talkShouldStop(const PanelUi& ui, uint32_t ms) {
   if (!ui.talkId[0]) return false;
-  return ui.screen != Screen::Card || strcmp(ui.openId, ui.talkId) || ms - ui.talkSince >= kTalkMaxMs;
+  // Reading its last answer meanwhile is still on its card.
+  const bool there = ui.screen == Screen::Card || ui.screen == Screen::Reply;
+  return !there || strcmp(ui.openId, ui.talkId) || ms - ui.talkSince >= kTalkMaxMs;
 }
 
 // Stop talking to ui.talkId: the command to send. "send" is offered for that

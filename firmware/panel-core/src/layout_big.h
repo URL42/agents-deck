@@ -361,6 +361,40 @@ static inline BigCard bigCard(const BigSpec& S, const Agent& a, DeckScope scope)
   return g;
 }
 
+// Where the card's last answer is, to tap for all of it (Screen::Reply):
+// its label and its lines, the page's width. h 0: nothing to open.
+static inline Rect bigAnswerZone(const BigSpec& S, const PanelUi& ui, const Agent& a, const BigCard& g) {
+  using namespace big_ui;
+  if (!kCanReply || !ui.reply || !a.lastIsAnswer || !a.lastPrompt[0] || g.lastLines <= 0) return Rect{};
+  return Rect{0, g.lastY - 4, S.w, g.textY + g.lastLines * kLineM + 4 - (g.lastY - 4)};
+}
+
+// The page with the last answer, all of it: the agent's name and "last
+// answer · 3m ago" at the top, the lines, back at the foot, and a bar on the
+// right that says where you are.
+struct BigReply {
+  int nameY, labelY;
+  Rect text;    // where the lines go
+  int per;      // characters on a line
+  Rect back;
+};
+
+static inline BigReply bigReplyGeom(const BigSpec& S) {
+  using namespace big_ui;
+  BigReply g{};
+  g.nameY = kPadTop;
+  g.labelY = g.nameY + kLineL + 6;
+  const int top = g.labelY + kLineXS + 10;
+  g.back = Rect{kPadX, S.h - kPadBot - kBtnH, kBtnH, kBtnH};
+  g.text = Rect{kPadX, top, S.w - 2 * kPadX - 10, g.back.y - 10 - top};
+  g.per = g.text.w / FONT_M13.cellW;
+  return g;
+}
+
+static inline float bigReplyMax(const BigSpec& S, const ReplyView& v) {
+  return replyMaxScroll(v, big_ui::kLineM, bigReplyGeom(S).text.h);
+}
+
 // Where a prompt's parts go.
 struct BigPrompt {
   BigHead head;
@@ -487,7 +521,13 @@ static inline PanelHit bigHit(const BigSpec& S, const PanelUi& ui, const Fleet& 
       if (b.r[k].contains(x, y)) { h.kind = b.kind[k]; return h; }
     const BigHead hd = bigHead(S, a, false);
     if (hd.hatch && canAct(scope) && hd.zone.contains(x, y)) { h.kind = Hit::Hatch; return h; }
+    if (bigAnswerZone(S, ui, a, bigCard(S, a, scope)).contains(x, y)) { h.kind = Hit::Reply; return h; }
     return PanelHit();
+  }
+  if (ui.screen == Screen::Reply) {
+    if (!bigReplyGeom(S).back.contains(x, y)) return PanelHit();
+    h.kind = Hit::Back;
+    return h;
   }
   const BigPrompt p = bigPrompt(S, a);
   for (int k = 0; k < p.n; k++)
@@ -513,13 +553,30 @@ static inline void bigHome(PanelUi& ui) {
   ui.openId[0] = '\0';
   ui.backAfterToast = false;
   ui.stopArmedUntil = 0;
+  if (ui.reply) replyClose(*ui.reply);
 }
 
-static inline DeckCommand bigTap(PanelUi& ui, const Fleet& f, const PanelHit& h, DeckScope scope, uint32_t ms) {
+// From the last answer back to its card (a prompt, if it asks meanwhile: bigTick).
+static inline void bigLeaveReply(PanelUi& ui) {
+  ui.screen = Screen::Card;
+  if (ui.reply) replyClose(*ui.reply);
+}
+
+// replyPer: the characters on a line of the last answer's page (bigReplyGeom).
+static inline DeckCommand bigTap(PanelUi& ui, const Fleet& f, const PanelHit& h, DeckScope scope, uint32_t ms,
+                                 int replyPer) {
   DeckCommand out;
   switch (h.kind) {
     case Hit::Tile: bigOpen(ui, f, h.agent); break;
-    case Hit::Back: bigHome(ui); break;
+    case Hit::Back:
+      if (ui.screen == Screen::Reply) bigLeaveReply(ui);
+      else bigHome(ui);
+      break;
+    case Hit::Reply:   // the firmware asks the deck for it (ReplyView.want)
+      if (!ui.reply) break;
+      ui.screen = Screen::Reply;
+      replyOpen(*ui.reply, f.agents[h.agent].id, replyPer);
+      break;
     case Hit::PageBar: ui.page = h.index; ui.needsYou = false; break;
     case Hit::NeedsYou: ui.needsYou = ui.att != nullptr; break;
     case Hit::Focus:
@@ -616,6 +673,7 @@ static inline DeckCommand bigTouch(PanelUi& ui, const BigSpec& S, const Fleet& f
   constexpr int slop = 14, swipeMin = 40;
   if (ui.att) attSync(*ui.att, f, bigSpots(), ms);   // the spots the finger lands on are the ones drawn
   const bool home = ui.screen == Screen::Home;
+  const bool reading = ui.screen == Screen::Reply && ui.reply;
   if (touching) {
     if (!ui.down) {
       ui.down = true;
@@ -630,6 +688,7 @@ static inline DeckCommand bigTouch(PanelUi& ui, const BigSpec& S, const Fleet& f
       ui.slideAnim = false;
       ui.sliding = caught;
       ui.pressed = caught ? PanelHit() : bigHit(S, ui, f, x, y, scope);
+      if (reading) replyDown(*ui.reply, y, ms);
       return out;
     }
     ui.x = x;
@@ -637,6 +696,9 @@ static inline DeckCommand bigTouch(PanelUi& ui, const BigSpec& S, const Fleet& f
     const int dx = x - ui.x0, dy = y - ui.y0;
     const int adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
     if (dx * dx + dy * dy > slop * slop) ui.pressed = PanelHit();   // it became a swipe
+    // The last answer's page: up and down moves the text.
+    if (reading && (ui.reply->following || !swipeAcross(adx, ady)) && replyMove(*ui.reply, y, ms, slop, bigReplyMax(S, *ui.reply)))
+      ui.pressed = PanelHit();
     // Home's pages follow a clearly sideways finger (page_slide.h).
     if (home && !ui.sliding && adx > slop && swipeAcross(adx, ady)) pagerGrab(ui, x, ms);
     if (ui.sliding) pagerFollow(ui, f, S, dx, x, ms);
@@ -650,13 +712,16 @@ static inline DeckCommand bigTouch(PanelUi& ui, const BigSpec& S, const Fleet& f
     pagerRelease(ui, bigPages(f), S.w, pagerCommitPx(S.w, S.h, kBigDiagIn), ms);
     return out;
   }
+  if (reading && replyUp(*ui.reply, ms)) return out;  // it moved the text: no tap, no swipe
   const int dx = ui.x - ui.x0, dy = ui.y - ui.y0;
   const int adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
   if (adx <= slop && ady <= slop) {
-    if (pressed.kind != Hit::None) out = bigTap(ui, f, pressed, scope, ms);
+    if (pressed.kind != Hit::None) out = bigTap(ui, f, pressed, scope, ms, bigReplyGeom(S).per);
   } else if (adx >= swipeMin || ady >= swipeMin) {
     const bool across = swipeAcross(adx, ady);     // only a sideways move pages or goes back
-    if (ui.screen != Screen::Home) {
+    if (ui.screen == Screen::Reply) {
+      if (across && dx > 0) bigLeaveReply(ui);
+    } else if (ui.screen != Screen::Home) {
       if (across && dx > 0) bigHome(ui);
     } else if (across) {
       bigStep(ui, f, dx < 0);
@@ -678,6 +743,9 @@ static inline bool bigTick(PanelUi& ui, const Fleet& f, uint32_t ms) {
     if (i < 0) bigHome(ui);
     else if (ui.screen == Screen::Prompt && f.agents[i].status != Status::Waiting && !ui.backAfterToast)
       ui.screen = Screen::Card;
+    else if (ui.screen == Screen::Reply && ui.reply && ui.reply->state == ReplyState::Done && f.agents[i].lastIsAnswer &&
+             f.agents[i].lastAt && f.agents[i].lastAt != ui.reply->atMs / 1000)
+      replyOpen(*ui.reply, f.agents[i].id, ui.reply->per);   // it answered again: the new one
     else if (ui.screen == Screen::Card && f.agents[i].status == Status::Waiting) {
       ui.screen = Screen::Prompt;
       ui.selected = bigDefaultOption(f.agents[i]);
@@ -689,6 +757,10 @@ static inline bool bigTick(PanelUi& ui, const Fleet& f, uint32_t ms) {
 }
 
 static inline void bigResult(PanelUi& ui, uint32_t seq, uint32_t code, uint32_t ms) {
+  if (seq && ui.reply && seq == ui.reply->seq) {   // the last answer: none yet, or it couldn't come
+    replyResult(*ui.reply, code);
+    return;
+  }
   if (!seq || seq != ui.cmdSeq) return;
   ui.cmdSeq = 0;
   if (code == 204 || code == 200) return;
@@ -707,9 +779,11 @@ static inline void bigResult(PanelUi& ui, uint32_t seq, uint32_t code, uint32_t 
   ui.backAfterToast = false;
 }
 
-// BOOT: back from a card or a prompt; on home the next page, round to the
-// "Needs you" screen after the last one, then the first page again.
+// BOOT: back from a card or a prompt, to the card from its last answer; on
+// home the next page, round to the "Needs you" screen after the last one,
+// then the first page again.
 static inline void bigButton(PanelUi& ui, const Fleet& f) {
+  if (ui.screen == Screen::Reply) { bigLeaveReply(ui); return; }
   if (ui.screen != Screen::Home) { bigHome(ui); return; }
   const int pages = bigPages(f);
   if (ui.needsYou) { ui.needsYou = false; ui.page = 0; }
@@ -1377,6 +1451,67 @@ static inline void head(Canvas& c, const Theme& T, const PanelInput& in, const A
   lineAt(c, FONT_S, kLineS, h.textX, h.sumY, sum, onOrange ? blend565(T.accent, T.bg, 11) : kMuted, h.textW);
 }
 
+// The last answer, all of it (Screen::Reply): only the lines on screen are
+// drawn, so a long one costs no more than a short one. The text goes under the
+// head and the foot, which are drawn over it.
+static inline void replyPage(Canvas& c, const BigSpec& S, const Theme& T, const PanelInput& in, const Agent& a) {
+  using namespace big_ui;
+  const PanelUi& ui = *in.ui;
+  const BigReply g = bigReplyGeom(S);
+  const ReplyView* v = ui.reply;
+  const int right = S.w - kPadX;
+  char buf[256];
+  if (v) {
+    const int top = g.text.y - (int)v->scroll;
+    const int first = top < g.text.y ? (g.text.y - top) / kLineM : 0;
+    for (int i = first; i < v->lines; i++) {
+      const int y = top + i * kLineM;
+      if (y >= g.text.y + g.text.h) break;
+      const ReplyLine& l = v->line[i];
+      if (!l.len) continue;
+      const size_t n = l.len < sizeof buf ? l.len : sizeof buf - 1;
+      memcpy(buf, v->text + l.start, n);
+      buf[n] = '\0';
+      lineAt(c, FONT_M13, kLineM, g.text.x, y, buf, kText, g.text.w);
+    }
+    const char* end = nullptr;   // what it says after the lines
+    switch (v->state) {
+      case ReplyState::Loading: end = "loading\xE2\x80\xA6"; break;
+      case ReplyState::None: end = "no answer yet"; break;
+      case ReplyState::TooLong: end = "too long for this board"; break;
+      case ReplyState::Failed: end = "couldn't load it: tap back and try again"; break;
+      default: if (!v->lines) end = "no answer yet"; break;
+    }
+    const int ey = top + v->lines * kLineM;
+    if (end && ey < g.text.y + g.text.h) lineAt(c, FONT_M13, kLineM, g.text.x, ey, end, kMuted, g.text.w);
+  }
+  // The head and the foot, over the text that went under them.
+  c.rect(0, 0, S.w, g.text.y, T.bg);
+  c.rect(0, g.text.y + g.text.h, S.w, S.h - g.text.y - g.text.h, T.bg);
+  c.text(FONT_L, kPadX, g.nameY + (kLineL - FONT_L.cellH) / 2, a.title[0] ? a.title : a.id, T.ink, S.w - 2 * kPadX);
+  char ago[16] = "";
+  if (a.lastAt) {
+    char t[8];
+    fmtAge(in.nowEpoch - a.lastAt, t, sizeof t);
+    snprintf(ago, sizeof ago, "%s ago", t);
+  }
+  label(c, kPadX, g.labelY, "last answer", kMuted, ago[0] ? ago : nullptr, kMuted);
+  // Where you are in it: a bar on the right while there is more than a screen.
+  if (v) {
+    const float max = replyMaxScroll(*v, kLineM, g.text.h);
+    if (max > 0) {
+      const int total = replyRows(*v) * kLineM;
+      int bh = g.text.h * g.text.h / total;
+      if (bh < 24) bh = 24;
+      const int by = g.text.y + (int)((g.text.h - bh) * (v->scroll / max));
+      c.rect(right - 4, g.text.y, 3, g.text.h, kRule);
+      c.rect(right - 4, by, 3, bh, kMuted);
+    }
+  }
+  const bool pressed = ui.pressed.kind == Hit::Back;
+  button(c, g.back, "", pressed ? T.ink : T.bg, pressed ? T.bg : T.ink, pressed ? T.ink : kRule, true);
+}
+
 static inline void card(Canvas& c, const BigSpec& S, const Theme& T, const PanelInput& in, const Agent& a) {
   using namespace big_ui;
   const BigCard g = bigCard(S, a, in.scope);
@@ -1446,6 +1581,10 @@ static inline void card(Canvas& c, const BigSpec& S, const Theme& T, const Panel
     char ago[16];
     snprintf(ago, sizeof ago, "%s ago", t);
     label(c, kPadX, g.lastY, a.lastIsAnswer ? "last answer" : "last prompt", kMuted, t[0] ? ago : nullptr, kMuted);
+    if (bigAnswerZone(S, ui, a, g).h) {   // tap it for all of it
+      const char* more = "read all \xC2\xBB";
+      upperAt(c, FONT_XS, right - upperW(FONT_XS, more), g.lastY, more, ui.pressed.kind == Hit::Reply ? T.ink : T.dim);
+    }
     if (running && a.account[0]) accountName(c, T, FONT_S, right, g.lastY + (kLineXS - kLineS) / 2, kLineS, a);
     textWrapped(c, FONT_M13, kPadX, g.textY + (kLineM - FONT_M13.cellH) / 2, a.lastPrompt[0] ? a.lastPrompt : "-", kText, w,
                 g.lastLines, kLineM);
@@ -1692,6 +1831,7 @@ static inline void drawBig(Canvas& c, const BigSpec& S, const Theme& T, const Pa
   const PanelUi& ui = *in.ui;
   const int open = ui.screen != Screen::Home ? findAgent(*in.fleet, ui.openId) : -1;
   if (open >= 0 && ui.screen == Screen::Card) card(c, S, T, in, in.fleet->agents[open]);
+  else if (open >= 0 && ui.screen == Screen::Reply) replyPage(c, S, T, in, in.fleet->agents[open]);
   else if (open >= 0) prompt(c, S, T, in, in.fleet->agents[open]);
   else home(c, S, T, in);
   if (tu) toast(c, S, T, ui.toast);
@@ -1739,7 +1879,8 @@ class BigPanel : public PanelLayout {
   }
   bool tick(PanelUi& ui, const Fleet& f, uint32_t ms) const override {
     const bool panel = controlTick(ui.ctl, ms);
-    return bigTick(ui, f, ms) || panel;
+    const bool glide = ui.screen == Screen::Reply && ui.reply && replyTick(*ui.reply, ms, bigReplyMax(S, *ui.reply));
+    return bigTick(ui, f, ms) || panel || glide;
   }
   void button(PanelUi& ui, const Fleet& f) const override {
     if (controlShown(ui.ctl)) {                      // BOOT closes the panel first

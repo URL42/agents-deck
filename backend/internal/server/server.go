@@ -318,6 +318,7 @@ func (s *Server) api() http.Handler {
 		s.act(w, s.prompt(p, r.PathValue("id"), text, mode == "interrupt"))
 	})
 	mux.HandleFunc("GET /v1/agents/{id}/queue", s.getQueue)
+	mux.HandleFunc("GET /v1/agents/{id}/reply", s.getReply)
 	mux.HandleFunc("POST /v1/agents/{id}/queue/{qid}/cancel", s.cancelQueued)
 	mux.HandleFunc("POST /v1/agents/{id}/focus", func(w http.ResponseWriter, r *http.Request) {
 		s.act(w, s.Ctl.Focus(r.PathValue("id")))
@@ -963,4 +964,24 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 func writeErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+// getReply serves the whole of an agent's last answer, its lines kept
+// (store.Entry.Reply; LastAnswer when there is none): 204 before it has
+// answered.
+func (s *Server) getReply(w http.ResponseWriter, r *http.Request) {
+	e, ok := s.Store.Get(r.PathValue("id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, ErrNotFound.Error())
+		return
+	}
+	text := e.Reply
+	if text == "" {
+		text = e.A.LastAnswer
+	}
+	if text == "" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"text": text, "at": e.A.LastAnswerAt})
 }

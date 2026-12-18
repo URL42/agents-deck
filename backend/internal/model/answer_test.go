@@ -27,3 +27,19 @@ func TestAnswerText(t *testing.T) {
 		t.Errorf("long answer: %d runes, ends %q", len(r), string(r[len(r)-1]))
 	}
 }
+
+func TestReplyTextKeepsLines(t *testing.T) {
+	md := "# Done\n\nI changed **two** things:\n\n- the `login` check\n- a test\n\n```go\nx := 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"
+	want := "Done\n\nI changed two things:\n\n• the login check\n• a test\n\nx := 1\n\na · b\n1 · 2"
+	if got := ReplyText(md); got != want {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+	// The one-line summary is the same text, collapsed.
+	if got := AnswerText(md); got != "Done I changed two things: • the login check • a test x := 1 a · b 1 · 2" {
+		t.Fatalf("summary %q", got)
+	}
+	long := strings.Repeat("word ", ReplyMax)
+	if r := []rune(ReplyText(long)); len(r) != ReplyMax || r[len(r)-1] != '…' {
+		t.Fatalf("not cut at ReplyMax: %d", len(r))
+	}
+}

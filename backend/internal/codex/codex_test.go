@@ -127,6 +127,9 @@ func TestTailLastAnswer(t *testing.T) {
 	if e.A.LastAnswer != "Added /healthz in server.go." || e.A.LastAnswerAt.Format(time.RFC3339) != "2026-03-02T10:00:06Z" {
 		t.Fatalf("answer %q at %v", e.A.LastAnswer, e.A.LastAnswerAt)
 	}
+	if e.Reply != "Added /healthz in server.go." {
+		t.Fatalf("reply %q", e.Reply)
+	}
 	// task_complete's own final message wins; an aborted turn keeps the answer before.
 	write(
 		`{"timestamp":"2026-03-02T10:01:00Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"and a readiness check"}]}}`,

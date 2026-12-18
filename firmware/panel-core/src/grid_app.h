@@ -97,6 +97,14 @@ static void onMagic(const agentsdeck_link_v1_Magic& m);
 static void onFrame(deck_link_t* ctx, const deck_frame_t* f) {
   if (ctx != link()) return;               // the other link (USB while on Wi-Fi): not what the screen shows
   lastHeardMs = millis();
+#ifdef agentsdeck_link_v1_Frame_reply_page_tag
+  if (f->which_body == agentsdeck_link_v1_Frame_reply_page_tag) {   // a page of the last answer being read
+    const agentsdeck_link_v1_ReplyPage& p = f->body.reply_page;
+    if (ui.reply) replyAccept(*ui.reply, p.agent_id, p.offset, p.total, p.at_ms, p.text, strlen(p.text));
+    dirty = true;
+    return;
+  }
+#endif
   if (f->which_body == agentsdeck_link_v1_Frame_magic_tag) onMagic(f->body.magic);   // before the agent changes it brings
   if (deckApply(*fleet, *f, millis())) dirty = true;
   ui.usage = fleet->fleet.limitCount > 0;  // the usage readout's row (layout_big.h)
@@ -164,6 +172,8 @@ static void onSwitched(NetVia via) {
   new (fleet) DeckFleet();
   PanelUi fresh;
   fresh.att = ui.att;                      // the "Needs you" spots stay (the agents are the same)
+  fresh.reply = ui.reply;                  // its memory stays; the page closes with the screen
+  if (fresh.reply) replyClose(*fresh.reply);
   memcpy(fresh.toast, ui.toast, sizeof fresh.toast);
   fresh.toastUntil = ui.toastUntil;
   fresh.ctl = ui.ctl;                      // the board's panel stays open (its switches move the link)
@@ -395,6 +405,9 @@ static inline void gridAppSetup(const GridBoard& b, const char* firmware) {
   if (am) {
     ui.att = new (am) Attention();
   }
+  // The last answer's page (reply_view.h): its text comes when it is read.
+  static ReplyView replyView;
+  ui.reply = &replyView;
   canvas = Canvas{frame, W, H};
 
   const bool shown = (frame || b.frameBegin) && board.begin();
@@ -436,6 +449,16 @@ static inline void gridAppLoop() {
   if (restartAt && (int32_t)(millis() - restartAt) >= 0) ESP.restart();   // the board's panel asked
   touchPump();
   buttonPump();
+#ifdef agentsdeck_link_v1_Frame_get_reply_tag
+  if (ui.reply && ui.reply->want >= 0) {   // the last answer's next page (or its first)
+    ui.reply->seq = deck_get_reply(link(), ui.reply->agent, (uint32_t)ui.reply->want);
+    ui.reply->askedMs = millis();
+    ui.reply->want = -1;
+    if (!ui.reply->seq) replyResult(*ui.reply, 503);   // it couldn't go: the link is down
+    dirty = true;
+  }
+  if (ui.reply && replyTimedOut(*ui.reply, millis())) dirty = true;
+#endif
   if (talkShouldStop(ui, millis())) {
     DeckCommand c = talkStopFor(ui, millis());
     send(c);

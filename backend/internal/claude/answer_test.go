@@ -45,6 +45,10 @@ func TestTailLastAnswer(t *testing.T) {
 	if e.A.LastAnswer != want || !e.A.LastAnswerAt.Equal(t0.Add(6*time.Second)) {
 		t.Fatalf("answer %q at %v\nwant %q", e.A.LastAnswer, e.A.LastAnswerAt, want)
 	}
+	// The whole reply, to read in full, keeps its lines.
+	if wantReply := "Fixed\n\nThe token check ran too early.\n\n• moved it after login\n• added a test"; e.Reply != wantReply {
+		t.Fatalf("reply %q\nwant %q", e.Reply, wantReply)
+	}
 
 	// A turn you interrupt, or one that ends in a tool call only, keeps the
 	// answer of the turn before. So do subagents' replies and API errors.
@@ -60,11 +64,12 @@ func TestTailLastAnswer(t *testing.T) {
 		t.Fatalf("answer replaced by %q", e.A.LastAnswer)
 	}
 
-	// Re-reading the file from the start (a restart) finds the same answer.
-	again := &store.Entry{Transcript: path}
+	// Re-reading the file from the start (a restart: the saved agent, the
+	// file read again) finds the same answer, and the whole reply.
+	again := &store.Entry{Transcript: path, A: e.A}
 	Tail(again)
-	if again.A.LastAnswer != want {
-		t.Fatalf("after a restart: %q", again.A.LastAnswer)
+	if again.A.LastAnswer != want || again.Reply != e.Reply {
+		t.Fatalf("after a restart: %q / %q", again.A.LastAnswer, again.Reply)
 	}
 }
 
@@ -81,5 +86,16 @@ func TestStopHookTakesTheAnswer(t *testing.T) {
 	Apply(e, Event{Name: "Stop"})
 	if e.A.LastAnswer != "Hi there." || !e.A.LastAnswerAt.Equal(t0.Add(time.Second)) {
 		t.Fatalf("answer %q at %v", e.A.LastAnswer, e.A.LastAnswerAt)
+	}
+}
+
+// The whole reply is redacted like the one-line answer.
+func TestReplyIsRedacted(t *testing.T) {
+	e := &store.Entry{Answer: "Set it:\n\n- `OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz0123456789`\n- then restart"}
+	if !CommitAnswer(e) {
+		t.Fatal("no answer")
+	}
+	if strings.Contains(e.Reply, "abcdefghijklmnopqrstuvwxyz") || !strings.Contains(e.Reply, "\n• then restart") {
+		t.Fatalf("reply %q", e.Reply)
 	}
 }

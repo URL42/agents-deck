@@ -24,6 +24,7 @@ import (
 
 	"github.com/brushknight/agents-deck/backend/internal/model"
 	"github.com/brushknight/agents-deck/backend/internal/proc"
+	"github.com/brushknight/agents-deck/backend/internal/redact"
 	"github.com/brushknight/agents-deck/backend/internal/store"
 )
 
@@ -319,6 +320,7 @@ func finishAnswer(e *store.Entry, last string, at time.Time) {
 	e.Answer = ""
 	if t := model.AnswerText(text); t != "" {
 		e.A.LastAnswer, e.A.LastAnswerAt = t, at
+		e.Reply = redact.String(model.ReplyText(text))
 	}
 }
 

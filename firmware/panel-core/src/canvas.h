@@ -128,9 +128,39 @@ struct Canvas {
     return -1;
   }
 
-  // One glyph with its cell's top-left corner at (x, y). Unknown code points draw '?'.
+  // A character the fonts may lack, as one they have, the same one cell wide
+  // (agents' replies are full of bullets, arrows and curly quotes); 0: none.
+  static uint32_t glyphStandIn(uint32_t cp) {
+    switch (cp) {
+      case 0x2022: case 0x25CF: case 0x25E6: case 0x2219: return 0x00B7;   // bullets: ·
+      case 0x2192: case 0x21D2: case 0x27F6: return 0x00BB;                // arrows right: »
+      case 0x2190: case 0x21D0: case 0x27F5: return 0x00AB;                // arrows left: «
+      case 0x2018: case 0x2019: case 0x2032: return '\'';
+      case 0x201C: case 0x201D: case 0x2033: return '"';
+      case 0x2010: case 0x2011: case 0x2212: return '-';
+      case 0x00A0: case 0x2009: case 0x202F: return ' ';
+      case 0x2264: return '<';
+      case 0x2265: return '>';
+      case 0x2713: case 0x2714: case 0x2705: return 'v';
+      case 0x2717: case 0x2718: case 0x274C: return 'x';
+      case 0x2500: case 0x2501: case 0x2550: return '-';
+      case 0x2502: case 0x2503: case 0x2551: return '|';
+      case 0x250C: case 0x2510: case 0x2514: case 0x2518: case 0x251C: case 0x2524: case 0x252C: case 0x2534: case 0x253C:
+        return '+';
+      default: return 0;
+    }
+  }
+
+  // One glyph with its cell's top-left corner at (x, y). A code point the font
+  // lacks draws its stand-in, else '?'.
   void glyph(const Font& f, int x, int y, uint32_t cp, uint16_t c) {
     int gi = glyphIndex(f, cp);
+    if (gi < 0) {
+      const uint32_t alt = glyphStandIn(cp);
+      if (alt) gi = glyphIndex(f, alt);
+      if (gi < 0 && alt == 0x00B7) gi = glyphIndex(f, '*');   // a font without ·
+      if (gi < 0 && (alt == 0x00BB || alt == 0x00AB)) gi = glyphIndex(f, alt == 0x00BB ? '>' : '<');
+    }
     if (gi < 0) gi = glyphIndex(f, '?');
     if (gi < 0) return;
     const int stride = (f.cellW + 1) / 2;

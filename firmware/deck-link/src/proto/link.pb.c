@@ -231,6 +231,12 @@ PB_BIND(agentsdeck_link_v1_Project, agentsdeck_link_v1_Project, AUTO)
 PB_BIND(agentsdeck_link_v1_Dictate, agentsdeck_link_v1_Dictate, AUTO)
 
 
+PB_BIND(agentsdeck_link_v1_GetReply, agentsdeck_link_v1_GetReply, AUTO)
+
+
+PB_BIND(agentsdeck_link_v1_ReplyPage, agentsdeck_link_v1_ReplyPage, 2)
+
+
 
 
 

@@ -468,6 +468,14 @@ uint32_t deck_dictate(deck_link_t *ctx, const char *agent_id, agentsdeck_link_v1
 	return send_cmd(ctx, agentsdeck_link_v1_Frame_dictate_tag, agentsdeck_link_v1_Dictate_fields, &m);
 }
 
+uint32_t deck_get_reply(deck_link_t *ctx, const char *agent_id, uint32_t offset)
+{
+	agentsdeck_link_v1_GetReply m;
+	copy_str(m.agent_id, sizeof m.agent_id, agent_id);
+	m.offset = offset;
+	return send_cmd(ctx, agentsdeck_link_v1_Frame_get_reply_tag, agentsdeck_link_v1_GetReply_fields, &m);
+}
+
 uint32_t deck_move(deck_link_t *ctx, const char *agent_id, uint32_t slot)
 {
 	agentsdeck_link_v1_Move m;

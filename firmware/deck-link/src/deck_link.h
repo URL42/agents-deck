@@ -205,6 +205,9 @@ uint32_t deck_hatch_pet(deck_link_t *ctx, const char *agent_id);
 /* Talk to the agent through the dictation app on the Mac (Server.dictation):
  * DICTATE_START, DICTATE_STOP (the app types the words) or DICTATE_ENTER. */
 uint32_t deck_dictate(deck_link_t *ctx, const char *agent_id, agentsdeck_link_v1_DictateDo what);
+/* A page of the agent's whole last answer from offset (bytes): the deck
+ * answers a ReplyPage (on_frame), or a Result: 204 before it has answered. */
+uint32_t deck_get_reply(deck_link_t *ctx, const char *agent_id, uint32_t offset);
 uint32_t deck_move(deck_link_t *ctx, const char *agent_id, uint32_t slot);
 /* Moves an agent on the deck's "Needs you" grid to spot 1..16 (Agent.attention_slot). */
 uint32_t deck_move_attention(deck_link_t *ctx, const char *agent_id, uint32_t slot);

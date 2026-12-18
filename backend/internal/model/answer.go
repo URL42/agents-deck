@@ -7,7 +7,29 @@ import (
 
 // AnswerText turns an agent's reply, written in Markdown, into the plain
 // text the deck shows as its last answer: one line, at most LastAnswerMax
-// characters (ending in "…" when cut).
+// characters (ending in "…" when cut). Its lines are AnswerLines', with all
+// whitespace, line breaks included, collapsed to single spaces.
+func AnswerText(md string) string {
+	var out []string
+	for _, l := range AnswerLines(md) {
+		if l != "" {
+			out = append(out, l)
+		}
+	}
+	return clipRunes(strings.Join(strings.Fields(strings.Join(out, " ")), " "), LastAnswerMax)
+}
+
+// ReplyMax is how much of an agent's last reply the deck keeps for reading
+// in full (GET /v1/agents/{id}/reply): enough for nearly every reply.
+const ReplyMax = 24000
+
+// ReplyText is the whole reply as plain text to read: AnswerLines one per
+// line, at most ReplyMax characters (ending in "…" when cut).
+func ReplyText(md string) string {
+	return clipRunes(strings.Join(AnswerLines(md), "\n"), ReplyMax)
+}
+
+// AnswerLines turns a reply written in Markdown into plain text lines:
 //
 //   - code fences go, the code inside them stays
 //   - headings, quotes and horizontal rules lose their marks
@@ -15,13 +37,15 @@ import (
 //   - table rows become their cells joined by " · "; separator rows go
 //   - **bold**, __bold__, *italic*, `code`, ~~struck~~ lose their marks
 //   - links and images keep their text: [text](url) is "text"
-//   - all whitespace, line breaks included, collapses to single spaces
-func AnswerText(md string) string {
+//   - blank lines between paragraphs become one "" (none first or last)
+func AnswerLines(md string) []string {
 	var out []string
+	gap := false
 	for _, ln := range strings.Split(md, "\n") {
 		t := strings.TrimSpace(ln)
 		switch {
 		case t == "":
+			gap = len(out) > 0
 			continue
 		case strings.HasPrefix(t, "```"), strings.HasPrefix(t, "~~~"):
 			continue // a fence line; the code between fences stays as text
@@ -46,11 +70,19 @@ func AnswerText(md string) string {
 			}
 			t = strings.Join(cells, " · ")
 		}
+		if gap {
+			out = append(out, "")
+			gap = false
+		}
 		out = append(out, inline(t))
 	}
-	s := strings.Join(strings.Fields(strings.Join(out, " ")), " ")
-	if r := []rune(s); len(r) > LastAnswerMax {
-		s = string(r[:LastAnswerMax-1]) + "…"
+	return out
+}
+
+// clipRunes keeps at most n characters, the last one "…" when cut.
+func clipRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
 	}
 	return s
 }

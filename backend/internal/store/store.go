@@ -62,9 +62,14 @@ type Entry struct {
 	Answer   string    `json:"-"`
 	AnswerID string    `json:"-"` // …the API message it comes from
 	AnswerAt time.Time `json:"-"` // …and when it was written
-	PromptN  int       `json:"promptN"`
-	Menu     bool      `json:"-"`              // current prompt is an arrow-key menu, not numbered
-	Form     *Form     `json:"form,omitempty"` // the open question form, walked one step at a time
+	// Reply: the whole of LastAnswer's reply as lines of plain text, up to
+	// model.ReplyMax (GET /v1/agents/{id}/reply). Redacted when it is set,
+	// not on every change: it can be long. Never saved: the transcript sets
+	// it again after a restart.
+	Reply   string `json:"-"`
+	PromptN int    `json:"promptN"`
+	Menu    bool   `json:"-"`              // current prompt is an arrow-key menu, not numbered
+	Form    *Form  `json:"form,omitempty"` // the open question form, walked one step at a time
 
 	// How long it ran on WorkDay (YYYY-MM-DD, this computer's clock), up to
 	// its last status change (worked.go).
