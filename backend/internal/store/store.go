@@ -41,6 +41,10 @@ type Entry struct {
 	HerdrTurn      int64       `json:"-"`                  // …state_change_seq of the state its prompt was built for
 	CmuxSurface    string      `json:"-"`                  // an agent in cmux: its terminal (surface id)
 	CmuxTurn       float64     `json:"-"`                  // …updatedAt of the hook report its prompt was built for
+	RexSession     string      `json:"-"`                  // an agent in Rex: its session (session:…)
+	RexBlock       string      `json:"-"`                  // …its terminal (block:…; kept when its tab moves)
+	RexTurn        string      `json:"-"`                  // …updated_at of the status report its prompt was built for
+	RexSeen        string      `json:"-"`                  // Rex: the last report seen (its updated_at)
 
 	// The "Needs you" grid (attention.go). AttnHome is the spot it had last
 	// (1..16, 0 = none), kept while it is away and across restarts.

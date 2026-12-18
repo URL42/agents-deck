@@ -254,3 +254,41 @@ func TestSessionsAuto(t *testing.T) {
 		t.Fatal("after a restart: both on")
 	}
 }
+
+// A session the Claude desktop app runs (no terminal, not a background
+// session) opens in that app: App "claude", still watched as a live session.
+func TestClaudeAppSession(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("AGENTSTERM_HOME", filepath.Join(root, "home"))
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(root, "cfg"))
+	_ = os.MkdirAll(filepath.Join(root, "home"), 0o700)
+	old := tmux.Socket
+	tmux.Socket = fmt.Sprintf("agentsdeck-test-c%d", os.Getpid())
+	t.Cleanup(func() { tmux.Socket = old })
+	oldApp := inClaudeApp
+	inClaudeApp = func(pid int) bool { return pid == 4343 }
+	t.Cleanup(func() { inClaudeApp = oldApp })
+	id := "6e7f8091-1111-4222-8333-944455556666"
+	list := `[{"cwd":"/work/app","kind":"interactive","startedAt":1791446002609,"sessionId":"` + id + `","name":"in the app","pid":4343,"status":"idle"}]`
+	fake := filepath.Join(root, "claude")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho '"+list+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d := &Daemon{Store: store.New("", "test", "0")}
+	d.live.claudeBin = fake
+	d.syncLive()
+	if err := d.AddLive(id, -1); err != nil {
+		t.Fatal(err)
+	}
+	e, ok := d.Store.Get(liveAgentID(id))
+	if !ok || e.A.App != appClaude || inApp(e) {
+		t.Fatalf("app session: %+v", e.A)
+	}
+	if _, ok := d.harnessOf(e); ok {
+		t.Fatal("a Claude app session has no harness")
+	}
+	d.syncLive() // still found by the live watcher, so it stays
+	if _, ok := d.Store.Get(liveAgentID(id)); !ok {
+		t.Fatal("app session dropped")
+	}
+}

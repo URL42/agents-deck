@@ -311,7 +311,7 @@ var mcpTools = []mcpTool{
 		InputSchema: schema([]string{"agent_id"}, map[string]any{"agent_id": agentIDProp}), Annotations: map[string]any{"readOnlyHint": true}},
 	{Name: "send_prompt", Title: "Send a prompt",
 		Description: "Types a task into the agent's session and presses Enter, as if you typed it there. Works for agents the deck started " +
-			"and agents in herdr, cmux or Orca (acceptsPrompts true); sessions started by hand in another terminal are read-only. " +
+			"and agents in herdr, cmux, Rex or Orca (acceptsPrompts true); sessions started by hand in another terminal are read-only. " +
 			"mode queue (the default) types it in at once when the agent is idle, else keeps it and types it in when the agent's turn ends (status idle), " +
 			"one queued prompt per turn, in order, like typing several prompts one after another in its chat. " +
 			"Queued prompts wait while the agent asks a question: answer it, and the queue goes on after that turn. " +
@@ -437,12 +437,14 @@ func (s *Server) agents(who devices.Device) ([]model.Agent, error) {
 
 // acceptsPrompts: the deck can type into the agent's session.
 func acceptsPrompts(a model.Agent) bool {
-	return a.Status != model.Exited && (!a.External || a.App != "")
+	return a.Status != model.Exited && (!a.External || (a.App != "" && a.App != "claude"))
 }
 
 // runsIn says where an agent runs, from the orchestrator's side.
 func runsIn(a model.Agent) string {
 	switch {
+	case a.App == "claude":
+		return "the Claude app (read-only)"
 	case a.App != "":
 		return a.App
 	case a.External && a.Tool == "claude":

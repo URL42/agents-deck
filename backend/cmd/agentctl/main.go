@@ -1253,7 +1253,7 @@ func serve(args []string) error {
 		}
 		d.Isolated = paths.Separate()
 		if d.Isolated {
-			log.Printf("test deck (%s): not watching other apps (Orca, cmux, herdr, Codex, Claude sessions started elsewhere)", paths.Data())
+			log.Printf("test deck (%s): not watching other apps (Orca, cmux, herdr, Rex, Codex, Claude sessions started elsewhere)", paths.Data())
 		}
 		d.Adopt()
 		go d.Run()
@@ -1272,6 +1272,7 @@ func serve(args []string) error {
 		go d.WatchOrca()
 		go d.WatchHerdr()
 		go d.WatchCmux()
+		go d.WatchRex()
 		go d.WatchLive()
 		ctl, lc = d, d
 	}

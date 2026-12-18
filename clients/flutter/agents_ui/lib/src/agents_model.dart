@@ -579,20 +579,23 @@ class Agent {
   /// Its pet; null while Agent pets is off (or from an older service).
   final AgentPet? pet;
 
-  /// The app an external agent runs in ("orca", "herdr"), or "" for
-  /// agentctl's own and plain mirrors.
+  /// The app an external agent runs in ("orca", "herdr", "cmux", "rex"; "claude"
+  /// for a session the Claude desktop app runs), or "" for agentctl's own and
+  /// plain mirrors.
   final String app;
 
-  /// An agent running in another app (Orca, herdr): focus opens its terminal
-  /// there, and answer and interrupt work from the deck.
-  bool get inApp => app.isNotEmpty;
+  /// An agent running in another app (Orca, herdr, cmux, Rex): focus opens its
+  /// terminal there, and answer and interrupt work from the deck. Not a
+  /// Claude desktop app session: that one is watched.
+  bool get inApp => app.isNotEmpty && app != 'claude';
 
   /// A Codex app thread (view and open in the app only).
   bool get codexThread => external && tool == 'codex' && app.isEmpty;
 
-  /// A Claude session started by hand in another terminal and added to the
-  /// deck: watched (status, context, cost), answered in its own terminal.
-  bool get watched => external && tool == 'claude' && app.isEmpty;
+  /// A Claude session started by hand in another terminal (or in the Claude
+  /// desktop app) and added to the deck: watched (status, context, cost),
+  /// answered where it runs.
+  bool get watched => external && tool == 'claude' && (app.isEmpty || app == 'claude');
 
   /// A Claude agent whose conversation can continue in another account
   /// (`POST /v1/agents/{id}/handoff`): the deck's own, or one watched in a

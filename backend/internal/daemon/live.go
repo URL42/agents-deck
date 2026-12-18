@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/brushknight/agents-deck/backend/internal/claude"
 	"github.com/brushknight/agents-deck/backend/internal/model"
 	"github.com/brushknight/agents-deck/backend/internal/paths"
+	"github.com/brushknight/agents-deck/backend/internal/proc"
 	"github.com/brushknight/agents-deck/backend/internal/server"
 	"github.com/brushknight/agents-deck/backend/internal/store"
 	"github.com/brushknight/agents-deck/backend/internal/term"
@@ -210,6 +212,9 @@ func (d *Daemon) syncLive() {
 			e := &store.Entry{External: true, SessionID: l.SessionID, Transcript: l.Transcript, LiveTTY: l.TTY, LiveAttach: l.ShortID}
 			e.A = model.Agent{ID: id, Tool: "claude", External: true, Status: model.Idle,
 				Title: filepath.Base(l.Cwd), Cwd: l.Cwd, Folder: filepath.Base(l.Cwd)}
+			if l.TTY == "" && !l.Background && inClaudeApp(l.PID) {
+				e.A.App = appClaude // no terminal: it opens in the Claude app
+			}
 			d.Store.Add(e)
 		}
 		d.Store.Update(id, func(e *store.Entry) bool {
@@ -369,6 +374,9 @@ func (d *Daemon) discover(skip, ours map[string]bool) []claude.Live {
 // background session opens in a new iTerm tab with `claude attach`.
 func (d *Daemon) focusLive(e store.Entry) error {
 	d.Store.Update(e.A.ID, func(x *store.Entry) bool { was := x.A.Unseen; x.A.Unseen = false; return was })
+	if e.A.App == appClaude {
+		return exec.Command("/usr/bin/open", "-b", claudeAppID).Run()
+	}
 	if e.LiveTTY == "" && e.LiveAttach != "" {
 		return d.attachBackground(e)
 	}
@@ -406,3 +414,30 @@ func (d *Daemon) attachBackground(e store.Entry) error {
 }
 
 var shortIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+
+// appClaude is Agent.App for a session the Claude desktop app runs (its Code
+// tab): it has no terminal, so "open in claude" brings that app forward.
+const (
+	appClaude   = "claude"
+	claudeAppID = "com.anthropic.claudefordesktop"
+)
+
+// inClaudeApp says whether a process runs under the Claude desktop app: one
+// of its parents is a program inside Claude.app. A variable for tests.
+var inClaudeApp = func(pid int) bool {
+	for i := 0; i < 8 && pid > 1; i++ {
+		out, err := proc.Output(2*time.Second, "/bin/ps", "-o", "ppid=,comm=", "-p", strconv.Itoa(pid))
+		if err != nil {
+			return false
+		}
+		f := strings.Fields(string(out))
+		if len(f) < 2 {
+			return false
+		}
+		if strings.Contains(strings.Join(f[1:], " "), "/Claude.app/Contents/") {
+			return true
+		}
+		pid, _ = strconv.Atoi(f[0])
+	}
+	return false
+}

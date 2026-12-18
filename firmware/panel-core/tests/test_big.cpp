@@ -462,6 +462,19 @@ int main() {
           assert(a == b);
         }
   }
+  // ---- "open in …" names where the agent runs: its app, Codex's app, else the terminal
+  {
+    Agent a{};
+    a.tool = ToolKind::Claude;
+    assert(strcmp(big_detail::openLabel(a), "open in terminal") == 0);
+    a.external = true;                               // a Claude session added by hand
+    assert(strcmp(big_detail::openLabel(a), "open in terminal") == 0);
+    a.tool = ToolKind::Codex;                        // a Codex app thread
+    assert(strcmp(big_detail::openLabel(a), "open in codex") == 0);
+    a.tool = ToolKind::Claude;
+    strcpy(a.app, "rex");                            // an agent in Rex (or cmux, herdr, Orca)
+    assert(strcmp(big_detail::openLabel(a), "open in rex") == 0);
+  }
   // ---- the 4"'s card is the big panel's (the desk panel's detail, its "open in terminal" button), not
   // the small boards' card that a 480 x 480 SquareSpec would draw
   {

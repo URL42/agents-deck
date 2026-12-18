@@ -12,7 +12,7 @@ import (
 	"github.com/brushknight/agents-deck/backend/internal/store"
 )
 
-// A harness is an app that runs coding agents itself (Orca, herdr, cmux).
+// A harness is an app that runs coding agents itself (Orca, herdr, cmux, Rex).
 // Its watcher mirrors its agents onto the board with Agent.App set to the
 // app's name; what you do on the deck goes back through the app. Adding one:
 // docs/harnesses.md.
@@ -33,12 +33,16 @@ func (d *Daemon) harnessOf(e store.Entry) (harness, bool) {
 		return harness{d.herdrSend, d.herdrInterrupt, d.herdrFocus, d.herdrHide, d.herdrPrompt}, true
 	case "cmux":
 		return harness{d.cmuxSend, d.cmuxInterrupt, d.cmuxFocus, d.cmuxHide, d.cmuxPrompt}, true
+	case "rex":
+		return harness{d.rexSend, d.rexInterrupt, d.rexFocus, d.rexHide, d.rexPrompt}, true
 	}
 	return harness{}, false
 }
 
-// inApp: an agent mirrored from an app that runs it.
-func inApp(e store.Entry) bool { return e.A.App != "" }
+// inApp: an agent mirrored from an app that runs it. A session in the Claude
+// desktop app (App "claude") is not: the live watcher finds it like any
+// Claude session started by hand; App only names where it opens.
+func inApp(e store.Entry) bool { return e.A.App != "" && e.A.App != appClaude }
 
 // answerInApp checks the answer against the agent's open prompt and types it
 // through the app the agent runs in.

@@ -52,7 +52,7 @@ Test it against a fake: a socket in a temp folder (`herdr_test.go`, `cmux_test.g
 - `sync<Name>()` puts the harness's agents on the board and takes off the ones that are gone. Each agent
   is a `store.Entry` with `External: true` and `A.App` set to the harness's name (11 characters at most:
   Deck Link carries it in 12 bytes). Its id is a letter plus the start of a SHA-256 of the agent's stable
-  key; the letters in use are `h` herdr, `l` sessions added by hand, `m` cmux, `o` Orca.
+  key; the letters in use are `h` herdr, `l` sessions added by hand, `m` cmux, `o` Orca, `r` Rex.
 - Map the harness's state onto the agent:
   - working: `model.Running`, with `A.Activity` set to the tool call from the transcript;
   - waiting for you: `model.Waiting`, with `A.Waiting` set to the prompt. `screenPrompt` (in

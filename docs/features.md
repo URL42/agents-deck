@@ -120,13 +120,35 @@ daemon uses the socket methods `surface.read_text`, `surface.send_text`, `surfac
 `surface.focus` and `system.identify`. Codex sessions in cmux aren't mirrored yet. `config.json`:
 `"cmux": false` turns it off.
 
+### Rex
+
+Claude Code sessions you run in [Rex](https://www.superlogical.com/rex)'s terminals show up on the deck
+by themselves while Rex runs, one tile per terminal, in every session. Their status is what Claude Code
+reports to Rex itself: working, waiting for you (a permission or a question), and hungry when a turn
+finishes. Tokens, context, cost and account come from the session's transcript, found through the
+terminal's Claude process. Nothing to set up in Rex.
+
+The deck reads Rex through the `rex` CLI only: every 2 seconds one Lua script (`rex do -`) lists each
+terminal on this Mac with its foreground process and the status its program reported (the terminal
+methods `process` and `program_status`). It passes `--autostart=false`, so it never starts a Rex server.
+Terminals on other machines (`rex -S`, or a Claude inside `ssh`) aren't shown: their transcripts aren't
+here.
+
+When an agent waits, the deck reads the dialog off its screen (`rex capture`) and types your answer into
+the terminal (`rex send`); **interrupt** presses Esc (`rex send-key`); **open in rex** selects the
+agent's terminal and tab (`session.focus_block`), shows its session in the Rex app, and brings Rex
+forward. Showing another session in the app needs **Remote Control** on in Rex's Settings, General
+(it lets other programs on this Mac drive the Rex app); without it Rex comes forward on the session it
+already shows. **hide** takes the agent off the deck until Claude reports something new. `config.json`:
+`"rex": false` turns it off.
+
 ## Claude sessions started elsewhere
 
 Claude Code sessions you start by hand in any terminal (plain `claude`) can join the deck too. Tap a free cell (in the browser, a free spot's **Or add a Claude session**, or `agentctl live` / `agentctl add <session>`) to see them and add one; it lands in that cell.
 
 The list comes from Claude Code itself (`claude agents --json`), so it covers every active session on the Mac: ones in your terminals and **background** sessions (`claude --bg`, and the ones the Claude desktop app runs). Older Claude Code versions fall back to scanning for `claude` processes in terminals. The deck asks again only when Claude Code's own session files change (a session starts, ends, is renamed, starts or ends a turn, or a background session needs you), at most every 10 seconds per account, and every 5 minutes while nothing changes, so it costs next to no CPU while your sessions sit idle. A new or changed session still shows within about 10 seconds.
 
-Added sessions are **watched**: status (working, idle, hungry when a turn finishes while watched), activity, context, cost and subagents come from the session's transcript, and **open in terminal** jumps to its terminal tab. Claude Code reports when one is blocked on you, so the tile turns "needs you"; answer it in that session (the deck can't type into it). Focus on a background session opens it in a new iTerm tab with `claude attach`. **remove from deck** takes the session off the deck; the session itself keeps running. Added sessions come back whenever they run again.
+Added sessions are **watched**: status (working, idle, hungry when a turn finishes while watched), activity, context, cost and subagents come from the session's transcript, and **open in terminal** jumps to its terminal tab. A session in the Claude desktop app has no terminal: its button says **open in claude** and brings the Claude app forward. Claude Code reports when one is blocked on you, so the tile turns "needs you"; answer it in that session (the deck can't type into it). Focus on a background session opens it in a new iTerm tab with `claude attach`. **remove from deck** takes the session off the deck; the session itself keeps running. Added sessions come back whenever they run again.
 
 To have every one join by itself, set **Put them on the deck** to **automatically** in Settings, Agents (`agentctl set sessions auto`): each Claude session the list shows joins the deck within a few seconds, including the ones the Claude desktop app starts from another session. A session you take off the deck stays off, also after a restart of the service, until you add it again. `pick` (the default) waits for you to add them.
 

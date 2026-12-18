@@ -1700,7 +1700,7 @@ class _SubagentLine extends StatelessWidget {
 /// "open in `app`" for an agent in another app. Pressed: "opened".
 String openLabel(Agent a) => a.codexThread
     ? 'open in codex'
-    : a.inApp
+    : a.app.isNotEmpty
     ? 'open in ${a.app}'
     : 'open in terminal';
 

@@ -1165,9 +1165,18 @@ static inline int hook(Canvas& c, int x, int y, int lineH, uint16_t col) {
 }
 
 // The one label for raising the agent's terminal, the same on every screen
-// and every deck: "open in terminal" ("open in codex" for a Codex app
-// thread). Pressed, the toast says "opened".
-static inline const char* openLabel(const Agent& a) { return a.external ? "open in codex" : "open in terminal"; }
+// and every deck: "open in <app>" for an agent in another app ("open in rex",
+// "open in cmux"), "open in codex" for a Codex app thread, else "open in
+// terminal" (agentctl's agents, and Claude sessions added by hand). Pressed,
+// the toast says "opened".
+static inline const char* openLabel(const Agent& a) {
+  static char label[sizeof "open in " + sizeof a.app];
+  if (a.app[0]) {
+    snprintf(label, sizeof label, "open in %s", a.app);
+    return label;
+  }
+  return a.external && a.tool == ToolKind::Codex ? "open in codex" : "open in terminal";
+}
 
 // The rows a font's digits fill in its cell (top, height): where "42%" is ink.
 static inline void digitRows(const Font& f, int& top, int& h) {

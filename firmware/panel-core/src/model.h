@@ -98,6 +98,7 @@ struct Agent {
   float costUsd;
   uint16_t turns;
   bool unseen, external;
+  char app[12];             // TILE: the app it runs in when not agentctl's ("rex", "cmux"); "" otherwise
   uint8_t subagents;
   uint8_t hat;              // 0 = no hat, else 1 + index into kHatShapes
   uint8_t hatColor;         // index into kHatColors

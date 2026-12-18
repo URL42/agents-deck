@@ -58,7 +58,7 @@ Every agent hatches from an egg and grows on the tokens it already uses. Pets ne
 The app brings everything with it: the service (`agentctl`, which watches your agents and boards even
 when the app is closed) and the app on top of it, at the same version. It starts the service when you
 log in. A critter appears in the menu bar (the system tray on Linux); click it and the deck opens.
-Agents you already run in Claude Code, Codex, Orca, herdr or cmux show up on it right away. The gear
+Agents you already run in Claude Code, Codex, Orca, herdr, cmux or Rex show up on it right away. The gear
 under the deck opens **Settings**.
 
 On Windows, for now, the installer brings only the service and `agentctl`: **agents deck** in the
@@ -305,7 +305,7 @@ go over Bluetooth: a board updates over Wi-Fi or the cable. More in
 | boards on USB and Wi-Fi, flashing, board updates | yes | yes | yes |
 | boards over Bluetooth | yes (the app) | not yet | not yet |
 | start agents with `agentctl new`, restore after a restart | yes (needs tmux) | yes (needs tmux) | not yet: needs tmux |
-| jump to the agent's terminal | iTerm2, Orca, cmux, Codex app | where the harness supports it | not yet |
+| jump to the agent's terminal | iTerm2, Orca, cmux, Rex, Codex app | where the harness supports it | not yet |
 | updates itself | yes | yes (the `.deb` tells you; your package manager installs) | yes, when installed with the installer (the `.zip` tells you) |
 | signed by the platform | notarized by Apple, once the project's certificate is set up | no platform signing | not yet: SmartScreen warns |
 
@@ -332,6 +332,7 @@ nothing to set up: the deck finds them and lets you answer, interrupt and jump t
 | [Orca](https://github.com/stablyai/orca) | agents in Orca's worktrees, while Orca is open |
 | [herdr](https://herdr.dev) | agents in herdr's panes, in every herdr session that's running |
 | [cmux](https://cmux.com) | Claude agents in cmux's terminals, while cmux is open (answering needs one cmux setting, see [features](docs/features.md#cmux)) |
+| [Rex](https://www.superlogical.com/rex) | Claude agents in Rex's terminals, in every session, while Rex runs ([features](docs/features.md#rex)) |
 | Codex app and Codex CLI | threads from the last 6 hours, read-only |
 | agentctl (built in) | agents it starts with `agentctl new`, each in a tmux session with a status header |
 | Claude Code on its own | sessions you started by hand in any terminal, once you add them (`agentctl live`, `agentctl add`) |

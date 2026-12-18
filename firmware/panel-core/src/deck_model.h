@@ -124,6 +124,7 @@ static inline void agentFromLink(const agentsdeck_link_v1_Agent& in, Agent& a) {
   a.turns = in.turns > 0xFFFF ? 0xFFFF : (uint16_t)in.turns;
   a.unseen = in.unseen;
   a.external = in.external;
+  copyLine(a.app, sizeof a.app, in.app);
   a.subagents = in.subagent_count > 255 ? 255 : (uint8_t)in.subagent_count;
   switch (in.tool) {
     case agentsdeck_link_v1_Tool_TOOL_CLAUDE: a.tool = ToolKind::Claude; break;
