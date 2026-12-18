@@ -4431,7 +4431,7 @@ type LimitSet struct {
 	Account       string                 `protobuf:"bytes,2,opt,name=account,proto3" json:"account,omitempty"`                                 // the account's name; "" with one account, and for Codex
 	Level         LimitLevel             `protobuf:"varint,3,opt,name=level,proto3,enum=agentsdeck.link.v1.LimitLevel" json:"level,omitempty"` // the worst of its windows (a per-model hit counts as NEAR)
 	AsOfMs        int64                  `protobuf:"varint,4,opt,name=as_of_ms,json=asOfMs,proto3" json:"as_of_ms,omitempty"`                  // when the tool last reported
-	Windows       []*LimitWindow         `protobuf:"bytes,5,rep,name=windows,proto3" json:"windows,omitempty"`                                 // the ones to show, the week first
+	Windows       []*LimitWindow         `protobuf:"bytes,5,rep,name=windows,proto3" json:"windows,omitempty"`                                 // the week first, hidden ones last
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4507,8 +4507,9 @@ type LimitWindow struct {
 	Used          uint32                 `protobuf:"varint,2,opt,name=used,proto3" json:"used,omitempty"`                                 // percent used
 	ResetsAtMs    int64                  `protobuf:"varint,3,opt,name=resets_at_ms,json=resetsAtMs,proto3" json:"resets_at_ms,omitempty"` // 0 = not known
 	Level         LimitLevel             `protobuf:"varint,4,opt,name=level,proto3,enum=agentsdeck.link.v1.LimitLevel" json:"level,omitempty"`
-	Hit           bool                   `protobuf:"varint,5,opt,name=hit,proto3" json:"hit,omitempty"`     // the tool said it stopped on this limit
-	Stale         bool                   `protobuf:"varint,6,opt,name=stale,proto3" json:"stale,omitempty"` // it reset since the last report (JSON "reset"): used is not known now
+	Hit           bool                   `protobuf:"varint,5,opt,name=hit,proto3" json:"hit,omitempty"`       // the tool said it stopped on this limit
+	Stale         bool                   `protobuf:"varint,6,opt,name=stale,proto3" json:"stale,omitempty"`   // it reset since the last report (JSON "reset"): used is not known now
+	Hidden        bool                   `protobuf:"varint,7,opt,name=hidden,proto3" json:"hidden,omitempty"` // not one of the windows shown by default (the 5-hour window): for a page that lists them all; after the shown ones
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4581,6 +4582,13 @@ func (x *LimitWindow) GetHit() bool {
 func (x *LimitWindow) GetStale() bool {
 	if x != nil {
 		return x.Stale
+	}
+	return false
+}
+
+func (x *LimitWindow) GetHidden() bool {
+	if x != nil {
+		return x.Hidden
 	}
 	return false
 }
@@ -7050,7 +7058,7 @@ const file_agentsdeck_link_v1_link_proto_rawDesc = "" +
 	"\aaccount\x18\x02 \x01(\tR\aaccount\x124\n" +
 	"\x05level\x18\x03 \x01(\x0e2\x1e.agentsdeck.link.v1.LimitLevelR\x05level\x12\x18\n" +
 	"\bas_of_ms\x18\x04 \x01(\x03R\x06asOfMs\x129\n" +
-	"\awindows\x18\x05 \x03(\v2\x1f.agentsdeck.link.v1.LimitWindowR\awindows\"\xb7\x01\n" +
+	"\awindows\x18\x05 \x03(\v2\x1f.agentsdeck.link.v1.LimitWindowR\awindows\"\xcf\x01\n" +
 	"\vLimitWindow\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x12\n" +
 	"\x04used\x18\x02 \x01(\rR\x04used\x12 \n" +
@@ -7058,7 +7066,8 @@ const file_agentsdeck_link_v1_link_proto_rawDesc = "" +
 	"resetsAtMs\x124\n" +
 	"\x05level\x18\x04 \x01(\x0e2\x1e.agentsdeck.link.v1.LimitLevelR\x05level\x12\x10\n" +
 	"\x03hit\x18\x05 \x01(\bR\x03hit\x12\x14\n" +
-	"\x05stale\x18\x06 \x01(\bR\x05stale\"?\n" +
+	"\x05stale\x18\x06 \x01(\bR\x05stale\x12\x16\n" +
+	"\x06hidden\x18\a \x01(\bR\x06hidden\"?\n" +
 	"\aNotices\x124\n" +
 	"\anotices\x18\x01 \x03(\v2\x1a.agentsdeck.link.v1.NoticeR\anotices\"m\n" +
 	"\x06Notice\x122\n" +

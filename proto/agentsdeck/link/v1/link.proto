@@ -458,7 +458,7 @@ message LimitSet {
   string account = 2;               // the account's name; "" with one account, and for Codex
   LimitLevel level = 3;             // the worst of its windows (a per-model hit counts as NEAR)
   int64 as_of_ms = 4;               // when the tool last reported
-  repeated LimitWindow windows = 5; // the ones to show, the week first
+  repeated LimitWindow windows = 5; // the week first, hidden ones last
 }
 
 message LimitWindow {
@@ -468,6 +468,7 @@ message LimitWindow {
   LimitLevel level = 4;
   bool hit = 5;            // the tool said it stopped on this limit
   bool stale = 6;          // it reset since the last report (JSON "reset"): used is not known now
+  bool hidden = 7;         // not one of the windows shown by default (the 5-hour window): for a page that lists them all; after the shown ones
 }
 
 enum LimitLevel {

@@ -294,7 +294,7 @@ func TestPairingAndWifiDocumented(t *testing.T) {
 // ones only the web and apps use (named below).
 func TestLimitsParity(t *testing.T) {
 	webOnly := map[string]bool{"Limits.plan": true, "Limits.source": true, "Limits.windows": true, "LimitWindow.id": true, "LimitWindow.minutes": true,
-		"LimitWindow.model": true, "LimitWindow.hidden": true}
+		"LimitWindow.model": true}
 	renamed := map[string]string{"LimitWindow.reset": "stale", "Limits.windows": "windows"}
 	for _, c := range []struct {
 		typ  reflect.Type
@@ -327,15 +327,18 @@ func TestLimitsParity(t *testing.T) {
 		{ID: "model_week:fable", Label: "Fable week", Model: "fable", Used: 100, Hit: true, Level: "out"},
 	}}, {Tool: "codex", Level: "ok", Windows: []model.LimitWindow{{ID: "five_hour", Hidden: true}}}}
 	pb := limitsPB(ls)
-	if len(pb.Sets) != 1 || len(pb.Sets[0].Windows) != 2 {
-		t.Fatalf("hidden windows (and sets left empty) stay off the link: %+v", pb)
+	if len(pb.Sets) != 2 || len(pb.Sets[0].Windows) != 3 || len(pb.Sets[1].Windows) != 1 {
+		t.Fatalf("every window goes, hidden ones too: %+v", pb)
 	}
 	s := pb.Sets[0]
 	if s.Tool != linkpb.Tool_TOOL_CLAUDE || s.Account != "work" || s.Level != linkpb.LimitLevel_LIMIT_NEAR || s.AsOfMs != now.UnixMilli() {
 		t.Errorf("set: %+v", s)
 	}
-	if w := s.Windows[1]; w.Label != "Fable week" || !w.Hit || w.Level != linkpb.LimitLevel_LIMIT_OUT || w.Used != 100 {
+	if w := s.Windows[1]; w.Label != "Fable week" || !w.Hit || w.Level != linkpb.LimitLevel_LIMIT_OUT || w.Used != 100 || w.Hidden {
 		t.Errorf("fable: %+v", w)
+	}
+	if w := s.Windows[2]; w.Label != "5 hours" || !w.Hidden || w.Used != 12 {
+		t.Errorf("the 5-hour window, last and hidden: %+v", w)
 	}
 }
 

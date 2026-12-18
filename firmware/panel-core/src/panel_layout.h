@@ -56,12 +56,13 @@ enum class Swipe : uint8_t { Left, Right, Up, Down };
 static inline bool swipeAcross(int adx, int ady) { return adx * 10 > ady * 13; }
 
 // The screens of a square board.
-enum class Screen : uint8_t { Home, Card, Prompt, Reply };   // Reply: the last answer, all of it (big panels)
+enum class Screen : uint8_t { Home, Card, Prompt, Reply, Usage };   // Reply: the last answer, all of it; Usage: every account's usage (big panels)
 
 // What lies under a point.
 // NeedsYou: the "Needs you" screen's mark among the page bars.
 // ConfirmYes, ConfirmNo: the two buttons of "interrupt?" over a card.
-enum class Hit : uint8_t { None, Tile, PageBar, Focus, Interrupt, Stop, Option, Send, Resume, NeedsYou, ConfirmYes, ConfirmNo, Hatch, Back, Talk, Enter, Reply };
+// Usage: home's usage corner, for the usage page.
+enum class Hit : uint8_t { None, Tile, PageBar, Focus, Interrupt, Stop, Option, Send, Resume, NeedsYou, ConfirmYes, ConfirmNo, Hatch, Back, Talk, Enter, Reply, Usage };
 
 struct PanelHit {
   Hit kind = Hit::None;

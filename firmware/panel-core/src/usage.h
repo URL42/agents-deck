@@ -9,11 +9,33 @@
 #include "model.h"
 #include "sprites.h"
 
-// The week of a set: the window labelled "week", else its first.
+// The week of a set: the window labelled "week", else its first shown one
+// (never a hidden one).
 static inline const LimitWin* usageWeek(const LimitSet& s) {
-  for (int i = 0; i < s.count; i++)
+  const LimitWin* first = nullptr;
+  for (int i = 0; i < s.count; i++) {
+    if (s.win[i].hidden) continue;
     if (!strcmp(s.win[i].label, "week")) return &s.win[i];
-  return s.count ? &s.win[0] : nullptr;
+    if (!first) first = &s.win[i];
+  }
+  return first;
+}
+
+// The 5-hour window of a set (it comes hidden), if the deck sent it.
+static inline const LimitWin* usageFive(const LimitSet& s) {
+  for (int i = 0; i < s.count; i++)
+    if (s.win[i].hidden && !strcmp(s.win[i].label, "5 hours")) return &s.win[i];
+  return nullptr;
+}
+
+// The window that matters now: the 5-hour one when it is hot (80% or more)
+// and further along than the week, or when it's all the set has; else the
+// week. The corner and the agent's usage row both show this one.
+static inline const LimitWin* usageNow(const LimitSet& s) {
+  const LimitWin* w = usageWeek(s);
+  const LimitWin* h = usageFive(s);
+  if (h && (!w || (h->hot() && (w->stale || h->used > w->used)))) return h;
+  return w;
 }
 
 // "work", "claude" (one account), "codex".
@@ -55,7 +77,7 @@ static inline int usageCorner(const Fleet& f, int out[2]) {
     if (inUse < 0 || score(f.limits[i]) > score(f.limits[inUse])) inUse = i;
   }
   auto nearness = [&](const LimitSet& s) {
-    const LimitWin* w = usageWeek(s);
+    const LimitWin* w = usageNow(s);
     if (!w || w->stale) return -1;
     return (int)w->level * 1000 + w->used;
   };
@@ -99,4 +121,14 @@ static inline void usageValue(const LimitWin& w, bool withWhen, int64_t now, int
     return;
   }
   snprintf(out, cap, "%u%%", (unsigned)w.used);
+}
+
+// The corner's value for a set: its window now (usageNow), with "5h " before
+// the 5-hour one: "61%", "5h 86%", "out · thu 06:34". Returns that window.
+static inline const LimitWin* usageCornerText(const LimitSet& s, int64_t now, int32_t utcOffset, char* v, size_t cap) {
+  const LimitWin* w = usageNow(s);
+  char b[32] = "-";
+  if (w) usageValue(*w, true, now, utcOffset, b, sizeof b);
+  snprintf(v, cap, "%s%s", w && w->hidden ? "5h " : "", b);
+  return w;
 }

@@ -388,6 +388,7 @@ typedef struct _agentsdeck_link_v1_LimitWindow {
     agentsdeck_link_v1_LimitLevel level;
     bool hit; /* the tool said it stopped on this limit */
     bool stale; /* it reset since the last report (JSON "reset"): used is not known now */
+    bool hidden; /* not one of the windows shown by default (the 5-hour window): for a page that lists them all; after the shown ones */
 } agentsdeck_link_v1_LimitWindow;
 
 /* LimitSet is one account in one tool. */
@@ -397,7 +398,7 @@ typedef struct _agentsdeck_link_v1_LimitSet {
     agentsdeck_link_v1_LimitLevel level; /* the worst of its windows (a per-model hit counts as NEAR) */
     int64_t as_of_ms; /* when the tool last reported */
     pb_size_t windows_count;
-    agentsdeck_link_v1_LimitWindow windows[4]; /* the ones to show, the week first */
+    agentsdeck_link_v1_LimitWindow windows[4]; /* the week first, hidden ones last */
 } agentsdeck_link_v1_LimitSet;
 
 /* Limits, deck to board: how much of each account's usage is gone, as
@@ -1057,7 +1058,7 @@ extern "C" {
 #define agentsdeck_link_v1_Magic_init_default    {_agentsdeck_link_v1_MagicRole_MIN, 0, _agentsdeck_link_v1_Corner_MIN, _agentsdeck_link_v1_Corner_MIN}
 #define agentsdeck_link_v1_Limits_init_default   {0, {agentsdeck_link_v1_LimitSet_init_default, agentsdeck_link_v1_LimitSet_init_default, agentsdeck_link_v1_LimitSet_init_default, agentsdeck_link_v1_LimitSet_init_default}}
 #define agentsdeck_link_v1_LimitSet_init_default {_agentsdeck_link_v1_Tool_MIN, "", _agentsdeck_link_v1_LimitLevel_MIN, 0, 0, {agentsdeck_link_v1_LimitWindow_init_default, agentsdeck_link_v1_LimitWindow_init_default, agentsdeck_link_v1_LimitWindow_init_default, agentsdeck_link_v1_LimitWindow_init_default}}
-#define agentsdeck_link_v1_LimitWindow_init_default {"", 0, 0, _agentsdeck_link_v1_LimitLevel_MIN, 0, 0}
+#define agentsdeck_link_v1_LimitWindow_init_default {"", 0, 0, _agentsdeck_link_v1_LimitLevel_MIN, 0, 0, 0}
 #define agentsdeck_link_v1_Notices_init_default  {0, {agentsdeck_link_v1_Notice_init_default, agentsdeck_link_v1_Notice_init_default, agentsdeck_link_v1_Notice_init_default, agentsdeck_link_v1_Notice_init_default}}
 #define agentsdeck_link_v1_Notice_init_default   {_agentsdeck_link_v1_NoticeKind_MIN, 0, 0}
 #define agentsdeck_link_v1_MoveAttention_init_default {"", 0}
@@ -1134,7 +1135,7 @@ extern "C" {
 #define agentsdeck_link_v1_Magic_init_zero       {_agentsdeck_link_v1_MagicRole_MIN, 0, _agentsdeck_link_v1_Corner_MIN, _agentsdeck_link_v1_Corner_MIN}
 #define agentsdeck_link_v1_Limits_init_zero      {0, {agentsdeck_link_v1_LimitSet_init_zero, agentsdeck_link_v1_LimitSet_init_zero, agentsdeck_link_v1_LimitSet_init_zero, agentsdeck_link_v1_LimitSet_init_zero}}
 #define agentsdeck_link_v1_LimitSet_init_zero    {_agentsdeck_link_v1_Tool_MIN, "", _agentsdeck_link_v1_LimitLevel_MIN, 0, 0, {agentsdeck_link_v1_LimitWindow_init_zero, agentsdeck_link_v1_LimitWindow_init_zero, agentsdeck_link_v1_LimitWindow_init_zero, agentsdeck_link_v1_LimitWindow_init_zero}}
-#define agentsdeck_link_v1_LimitWindow_init_zero {"", 0, 0, _agentsdeck_link_v1_LimitLevel_MIN, 0, 0}
+#define agentsdeck_link_v1_LimitWindow_init_zero {"", 0, 0, _agentsdeck_link_v1_LimitLevel_MIN, 0, 0, 0}
 #define agentsdeck_link_v1_Notices_init_zero     {0, {agentsdeck_link_v1_Notice_init_zero, agentsdeck_link_v1_Notice_init_zero, agentsdeck_link_v1_Notice_init_zero, agentsdeck_link_v1_Notice_init_zero}}
 #define agentsdeck_link_v1_Notice_init_zero      {_agentsdeck_link_v1_NoticeKind_MIN, 0, 0}
 #define agentsdeck_link_v1_MoveAttention_init_zero {"", 0}
@@ -1273,6 +1274,7 @@ extern "C" {
 #define agentsdeck_link_v1_LimitWindow_level_tag 4
 #define agentsdeck_link_v1_LimitWindow_hit_tag   5
 #define agentsdeck_link_v1_LimitWindow_stale_tag 6
+#define agentsdeck_link_v1_LimitWindow_hidden_tag 7
 #define agentsdeck_link_v1_LimitSet_tool_tag     1
 #define agentsdeck_link_v1_LimitSet_account_tag  2
 #define agentsdeck_link_v1_LimitSet_level_tag    3
@@ -1926,7 +1928,8 @@ X(a, STATIC,   SINGULAR, UINT32,   used,              2) \
 X(a, STATIC,   SINGULAR, INT64,    resets_at_ms,      3) \
 X(a, STATIC,   SINGULAR, UENUM,    level,             4) \
 X(a, STATIC,   SINGULAR, BOOL,     hit,               5) \
-X(a, STATIC,   SINGULAR, BOOL,     stale,             6)
+X(a, STATIC,   SINGULAR, BOOL,     stale,             6) \
+X(a, STATIC,   SINGULAR, BOOL,     hidden,            7)
 #define agentsdeck_link_v1_LimitWindow_CALLBACK NULL
 #define agentsdeck_link_v1_LimitWindow_DEFAULT NULL
 
@@ -2379,9 +2382,9 @@ extern const pb_msgdesc_t agentsdeck_link_v1_ReplyPage_msg;
 #define agentsdeck_link_v1_HatchPet_size         13
 #define agentsdeck_link_v1_Hello_size            135
 #define agentsdeck_link_v1_Interrupt_size        13
-#define agentsdeck_link_v1_LimitSet_size         200
-#define agentsdeck_link_v1_LimitWindow_size      40
-#define agentsdeck_link_v1_Limits_size           812
+#define agentsdeck_link_v1_LimitSet_size         208
+#define agentsdeck_link_v1_LimitWindow_size      42
+#define agentsdeck_link_v1_Limits_size           844
 #define agentsdeck_link_v1_LinkConfig_size       2
 #define agentsdeck_link_v1_LinkList_size         774
 #define agentsdeck_link_v1_ListAccounts_size     0

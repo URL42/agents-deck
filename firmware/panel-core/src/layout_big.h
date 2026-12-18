@@ -491,12 +491,38 @@ static inline int bigDefaultOption(const Agent& a) {
 
 // ---------------------------------------------------------------- hit-testing and touch
 
+// The usage corner's width from its x: what usageCornerAt draws (0: nothing).
+static inline int usageCornerW(const Fleet& f, int64_t now) {
+  int src[2];
+  const int n = usageCorner(f, src);
+  int w = 0;
+  char v[40];
+  for (int k = 0; k < n; k++) {
+    usageCornerText(f.limits[src[k]], now, f.utcOffset, v, sizeof v);
+    w += (k ? 7 + 6 + 7 : 14 + 7) + textW(FONT_S, v) + 1;
+  }
+  return w;
+}
+
+// The usage corner as a touch target (Hit::Usage): the readout and room
+// around it, from under the grid's last row to the screen's edge, short of
+// the first page bar. Empty when it shows nothing.
+static inline Rect bigUsageZone(const BigSpec& S, const BigGrid& g, const BigBars& bars, const Fleet& f) {
+  const int w = g.bars.w ? usageCornerW(f, f.serverTime) : 0;
+  if (!w) return Rect{};
+  int right = 10 + w + 12;
+  if (bars.n && right > bars.r[0].x - 4) right = bars.r[0].x - 4;
+  const int top = g.y0 + 4 * g.cellH + 3 * g.gap;
+  return Rect{0, top, right > 0 ? right : 0, S.h - top};
+}
+
 static inline PanelHit bigHit(const BigSpec& S, const PanelUi& ui, const Fleet& f, int x, int y, DeckScope scope) {
   PanelHit h;
   if (ui.screen == Screen::Home) {
     const int pages = bigPages(f);
     const BigGrid g = bigGridFor(S, ui, pages);
     const BigBars bars = bigBars(S, g, ui, pages);
+    if (bigUsageZone(S, g, bars, f).contains(x, y)) { h.kind = Hit::Usage; return h; }
     if (bars.n && g.bars.contains(x, y)) {
       const int k = bigBarAt(bars, x);
       if (bars.mark && k == 0) h.kind = Hit::NeedsYou;
@@ -509,6 +535,10 @@ static inline PanelHit bigHit(const BigSpec& S, const PanelUi& ui, const Fleet& 
         if (i >= 0) { h.kind = Hit::Tile; h.agent = i; }
         return h;
       }
+    return h;
+  }
+  if (ui.screen == Screen::Usage) {   // the reading page's back button
+    if (bigReplyGeom(S).back.contains(x, y)) h.kind = Hit::Back;
     return h;
   }
   const int i = findAgent(f, ui.openId);
@@ -576,6 +606,10 @@ static inline DeckCommand bigTap(PanelUi& ui, const Fleet& f, const PanelHit& h,
       if (!ui.reply) break;
       ui.screen = Screen::Reply;
       replyOpen(*ui.reply, f.agents[h.agent].id, replyPer);
+      break;
+    case Hit::Usage:
+      ui.screen = Screen::Usage;
+      ui.openId[0] = '\0';
       break;
     case Hit::PageBar: ui.page = h.index; ui.needsYou = false; break;
     case Hit::NeedsYou: ui.needsYou = ui.att != nullptr; break;
@@ -738,7 +772,7 @@ static inline bool bigTick(PanelUi& ui, const Fleet& f, uint32_t ms) {
   if (ui.page < 0) ui.page = 0;
   if (ui.att) attSync(*ui.att, f, bigSpots(), ms);
   else ui.needsYou = false;
-  if (ui.screen != Screen::Home) {
+  if (ui.screen != Screen::Home && ui.screen != Screen::Usage) {   // an agent's screens: it may have gone
     const int i = findAgent(f, ui.openId);
     if (i < 0) bigHome(ui);
     else if (ui.screen == Screen::Prompt && f.agents[i].status != Status::Waiting && !ui.backAfterToast)
@@ -779,7 +813,7 @@ static inline void bigResult(PanelUi& ui, uint32_t seq, uint32_t code, uint32_t 
   ui.backAfterToast = false;
 }
 
-// BOOT: back from a card or a prompt, to the card from its last answer; on
+// BOOT: back home from a card, a prompt or the usage page, to the card from its last answer; on
 // home the next page, round to the "Needs you" screen after the last one,
 // then the first page again.
 static inline void bigButton(PanelUi& ui, const Fleet& f) {
@@ -1350,9 +1384,10 @@ static inline void critterMark(Canvas& c, int x, int y, uint16_t col) {
 }
 
 // The usage readout (UsageCorner): the account in use as a critter in its
-// colour and its week, then a dot in the second source's colour and its
-// week; 12 px Roboto Mono bold, orange past 80% and when out. `cy` is the
-// row's middle.
+// colour and its week (or its 5-hour window when that's nearer the limit:
+// usageNow), then a dot in the second source's colour and its value; 12 px
+// Roboto Mono bold, orange past 80% and when out. `cy` is the row's middle.
+// Tapping it opens the usage page (bigUsageZone).
 static inline void usageCornerAt(Canvas& c, const Theme& T, const Fleet& f, int x, int cy, int64_t now) {
   int src[2];
   const int n = usageCorner(f, src);
@@ -1360,9 +1395,8 @@ static inline void usageCornerAt(Canvas& c, const Theme& T, const Fleet& f, int 
   const Font& font = FONT_S;
   const int top = cy - fontPx(font) / 2;
   auto value = [&](const LimitSet& s, int vx) {
-    const LimitWin* w = usageWeek(s);
-    char v[32] = "-";
-    if (w) usageValue(*w, true, now, f.utcOffset, v, sizeof v);
+    char v[40];
+    const LimitWin* w = usageCornerText(s, now, f.utcOffset, v, sizeof v);
     const uint16_t col = !w || w->stale ? T.dim : w->hot() ? T.accent : T.ink;
     return boldAt(c, font, vx, top, v, col);
   };
@@ -1389,9 +1423,9 @@ static inline void usageRow(Canvas& c, const Theme& T, const LimitSet& l, int x,
                             int64_t now, int32_t utcOffset) {
   using namespace big_ui;
   char b[48];
-  snprintf(b, sizeof b, "usage" DECK_DOT "%s", usageName(l));
+  const LimitWin* w = usageNow(l);
+  snprintf(b, sizeof b, "usage" DECK_DOT "%s%s", usageName(l), w && w->hidden ? DECK_DOT "5h" : "");
   x += label(c, x, y, b, kMuted) + 8;
-  const LimitWin* w = usageWeek(l);
   if (w) {
     const int n = 20, sw = 6, sh = 9, gap = 2;
     const int on = w->stale ? 0 : (w->used > 100 ? n : (w->used * n + 50) / 100);
@@ -1508,6 +1542,73 @@ static inline void replyPage(Canvas& c, const BigSpec& S, const Theme& T, const 
       c.rect(right - 4, g.text.y, 3, g.text.h, kRule);
       c.rect(right - 4, by, 3, bh, kMuted);
     }
+  }
+  const bool pressed = ui.pressed.kind == Hit::Back;
+  button(c, g.back, "", pressed ? T.ink : T.bg, pressed ? T.bg : T.ink, pressed ? T.ink : kRule, true);
+}
+
+// Every account's usage (Screen::Usage, from home's corner): per account its
+// colour and name, then a row per window (the week, the 5-hour window, the
+// rest) with a 20-segment bar, the percent and when it resets. Accounts that
+// don't fit end in "+N more". The reading page's head and foot.
+static inline void usagePage(Canvas& c, const BigSpec& S, const Theme& T, const PanelInput& in) {
+  using namespace big_ui;
+  const PanelUi& ui = *in.ui;
+  const Fleet& f = *in.fleet;
+  const BigReply g = bigReplyGeom(S);
+  c.text(FONT_L, kPadX, g.nameY + (kLineL - FONT_L.cellH) / 2, "usage", T.ink, S.w - 2 * kPadX);
+  int64_t asOf = 0;
+  for (int i = 0; i < f.limitCount; i++)
+    if (f.limits[i].asOf > asOf) asOf = f.limits[i].asOf;
+  char b[40], t[16];
+  if (asOf) {
+    fmtAge(in.nowEpoch - asOf, t, sizeof t);
+    snprintf(b, sizeof b, "%s ago", t);
+    label(c, kPadX, g.labelY, "last report", kMuted, b, kMuted);
+  }
+  const int cw = FONT_M13.cellW, nameW = 11 * cw, valueW = 5 * cw;
+  const int n = 20, sw = 6, sh = 9, gap = 2;
+  const int bottom = g.text.y + g.text.h;
+  int y = g.text.y;
+  if (!f.limitCount) lineAt(c, FONT_M13, kLineM, kPadX, y, "no usage reported yet", kMuted, g.text.w);
+  for (int i = 0; i < f.limitCount; i++) {
+    const LimitSet& s = f.limits[i];
+    if (y + kLineXS + 6 + s.count * kLineM > bottom) {
+      snprintf(b, sizeof b, "+%d more", f.limitCount - i);
+      lineAt(c, FONT_M13, kLineM, kPadX, y, b, kMuted, g.text.w);
+      break;
+    }
+    fillDisc(c, kPadX + 3.5f, y + kLineXS / 2.0f, 3.5f, usageColor(T, f, s));
+    label(c, kPadX + 14, y, usageName(s), kMuted);
+    y += kLineXS + 6;
+    const LimitWin* week = usageWeek(s);
+    const LimitWin* five = usageFive(s);
+    const LimitWin* rows[kMaxLimitWindows];
+    int m = 0;
+    if (week) rows[m++] = week;
+    if (five) rows[m++] = five;
+    for (int k = 0; k < s.count; k++)
+      if (&s.win[k] != week && &s.win[k] != five) rows[m++] = &s.win[k];
+    for (int k = 0; k < m; k++) {
+      const LimitWin& w = *rows[k];
+      const uint16_t ink = w.hot() ? T.accent : T.ink;
+      int x = kPadX;
+      lineAt(c, FONT_M13, kLineM, x, y, w.label, T.ink, nameW - cw);
+      x += nameW;
+      const int on = w.stale ? 0 : (w.used > 100 ? n : (w.used * n + 50) / 100);
+      for (int j = 0; j < n; j++) c.rect(x + j * (sw + gap), y + (kLineM - sh) / 2, sw, sh, j < on ? ink : kSegOff);
+      x += n * (sw + gap) - gap + cw;
+      usageValue(w, false, in.nowEpoch, f.utcOffset, b, sizeof b);
+      lineAt(c, FONT_M13, kLineM, x, y, b, w.stale ? T.dim : ink, valueW);
+      x += valueW;
+      if (w.resetsAt && !w.stale) {
+        usageWhen(w.resetsAt, in.nowEpoch, f.utcOffset, t, sizeof t);
+        snprintf(b, sizeof b, "resets %s", t);
+        lineAt(c, FONT_M13, kLineM, x, y, b, kMuted, S.w - kPadX - x);
+      }
+      y += kLineM;
+    }
+    y += 10;
   }
   const bool pressed = ui.pressed.kind == Hit::Back;
   button(c, g.back, "", pressed ? T.ink : T.bg, pressed ? T.bg : T.ink, pressed ? T.ink : kRule, true);
@@ -1831,7 +1932,8 @@ static inline void drawBig(Canvas& c, const BigSpec& S, const Theme& T, const Pa
   }
   const PanelUi& ui = *in.ui;
   const int open = ui.screen != Screen::Home ? findAgent(*in.fleet, ui.openId) : -1;
-  if (open >= 0 && ui.screen == Screen::Card) card(c, S, T, in, in.fleet->agents[open]);
+  if (ui.screen == Screen::Usage) usagePage(c, S, T, in);
+  else if (open >= 0 && ui.screen == Screen::Card) card(c, S, T, in, in.fleet->agents[open]);
   else if (open >= 0 && ui.screen == Screen::Reply) replyPage(c, S, T, in, in.fleet->agents[open]);
   else if (open >= 0) prompt(c, S, T, in, in.fleet->agents[open]);
   else home(c, S, T, in);

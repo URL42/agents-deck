@@ -116,10 +116,12 @@ board                                   deck
   aren't shown, but the count on its mark includes them. To see every agent on it, subscribe to every
   agent (`slot_count: 0`).
 - **Usage limits.** With `FIELDS_LIMITS` the deck sends `Limits` after the snapshot's `SnapshotEnd`
-  (when there are any) and again whenever they change: one `LimitSet` per account and tool, its shown
+  (when there are any) and again whenever they change: one `LimitSet` per account and tool, its
   windows (the week first, at most 4) with percent used, reset time and level (`LIMIT_OK` under 80%,
   `LIMIT_NEAR` from 80, `LIMIT_LOW` from 95, `LIMIT_OUT` at 100 or hit). `stale` means the window reset
-  since the tool's last report. An agent whose account or model is out has `out_until_ms` set (rules in
+  since the tool's last report. The 5-hour window comes last, with `hidden` set: it doesn't count
+  toward the set's `level`, and a board shows it only where it lists every window (or when it is the
+  nearer limit). An agent whose account or model is out has `out_until_ms` set (rules in
   [protocol.md](../protocol.md#usage-limits)). Reset times are Unix ms; to show them as clock times
   ("thu 09:00") a board adds `Server.utc_offset_s` from `SnapshotBegin`, the deck's local time minus UTC.
 - **Dictation.** `Server.dictation` in `SnapshotBegin` says a dictation app is set up on the Mac: a board

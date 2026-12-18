@@ -209,6 +209,21 @@ other screen are unaffected. Any board can read it with the `view` scope.
 
 The API is `GET /v1/agents/{id}/reply` ([protocol.md](protocol.md)).
 
+## Usage on a 4" board
+
+The corner at the bottom left of the deck shows the account in use and how much of its week is
+gone ("61%"), then the account nearest its limit. When the 5-hour window is the nearer limit (80% or
+more, and further along than the week) the corner shows it instead: "5h 86%", in orange. An agent's
+page does the same in its usage row.
+
+Tap the corner for the usage page: every account, each window as a bar with its percent and when it
+resets (the week, the 5-hour window, then any others, such as a model's own week). The top says how
+long ago the newest report came. **back**, the BOOT button or a swipe right takes you home.
+
+The numbers come from Claude Code's and Codex's own reports, so they move only while an agent in that
+account runs. Sessions you started yourself report only with **Report usage from every Claude
+session** on (Settings, Agents).
+
 ## MCP: one agent runs the others
 
 The deck is an MCP server, so one agent (Claude Code, for example) can orchestrate the others: list

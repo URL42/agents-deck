@@ -128,6 +128,7 @@ struct LimitWin {
   int64_t resetsAt;         // epoch seconds, 0 when unknown
   LimitLevel level;
   bool hit, stale;          // stale: reset since the last report, used not known
+  bool hidden;              // not shown by default (the 5-hour window): the usage page lists it
   bool out() const { return level == LimitLevel::Out && !stale; }
   bool hot() const { return !stale && level != LimitLevel::Ok; }
 };
@@ -135,6 +136,7 @@ struct LimitWin {
 struct LimitSet {
   ToolKind tool;
   char account[16];         // "" with one account, and for Codex
+  int64_t asOf;             // epoch seconds: when the tool last reported (0: not known)
   uint8_t count;
   LimitWin win[kMaxLimitWindows];
 };

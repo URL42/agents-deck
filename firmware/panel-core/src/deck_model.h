@@ -171,6 +171,7 @@ static inline void limitsFromLink(const agentsdeck_link_v1_Limits& in, Fleet& f)
              : s.tool == agentsdeck_link_v1_Tool_TOOL_CLAUDE ? ToolKind::Claude
                                                               : ToolKind::Other;
     copyLine(o.account, sizeof o.account, s.account);
+    o.asOf = s.as_of_ms > 0 ? s.as_of_ms / 1000 : 0;
     for (pb_size_t k = 0; k < s.windows_count && o.count < kMaxLimitWindows; k++) {
       const agentsdeck_link_v1_LimitWindow& w = s.windows[k];
       LimitWin& ow = o.win[o.count++];
@@ -180,6 +181,7 @@ static inline void limitsFromLink(const agentsdeck_link_v1_Limits& in, Fleet& f)
       ow.level = (LimitLevel)(w.level <= agentsdeck_link_v1_LimitLevel_LIMIT_OUT ? w.level : 0);
       ow.hit = w.hit;
       ow.stale = w.stale;
+      ow.hidden = w.hidden;
     }
   }
 }

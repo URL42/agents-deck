@@ -111,8 +111,6 @@ func toPB(a model.Agent, fields uint32) *linkpb.Agent {
 
 var limitLevels = map[string]linkpb.LimitLevel{"near": linkpb.LimitLevel_LIMIT_NEAR, "low": linkpb.LimitLevel_LIMIT_LOW, "out": linkpb.LimitLevel_LIMIT_OUT}
 
-// limitsPB converts the accounts' usage limits, without the windows that
-// aren't shown (five_hour), clipped to the link limits.
 var noticeKinds = map[string]linkpb.NoticeKind{
 	model.NoticeTelegramApproval: linkpb.NoticeKind_NOTICE_TELEGRAM_APPROVAL,
 	model.NoticeTelegramAlert:    linkpb.NoticeKind_NOTICE_TELEGRAM_ALERT,
@@ -130,16 +128,20 @@ func noticesPB(ns []model.Notice) *linkpb.Notices {
 	return out
 }
 
+// limitsPB converts the accounts' usage limits, clipped to the link limits.
+// Windows the deck doesn't show by default (five_hour) go too, marked hidden
+// and last.
 func limitsPB(ls []model.Limits) *linkpb.Limits {
 	out := &linkpb.Limits{}
 	for _, l := range ls {
 		set := &linkpb.LimitSet{Tool: tools[l.Tool], Account: l.Account, Level: limitLevels[l.Level], AsOfMs: ms(l.AsOf)}
-		for _, w := range l.Windows {
-			if w.Hidden {
-				continue
+		for _, hidden := range []bool{false, true} { // hidden ones last: a clip drops them first
+			for _, w := range l.Windows {
+				if w.Hidden == hidden {
+					set.Windows = append(set.Windows, &linkpb.LimitWindow{Label: w.Label, Used: uint32(max(w.Used, 0)),
+						ResetsAtMs: ms(w.ResetsAt), Level: limitLevels[w.Level], Hit: w.Hit, Stale: w.Reset, Hidden: w.Hidden})
+				}
 			}
-			set.Windows = append(set.Windows, &linkpb.LimitWindow{Label: w.Label, Used: uint32(max(w.Used, 0)),
-				ResetsAtMs: ms(w.ResetsAt), Level: limitLevels[w.Level], Hit: w.Hit, Stale: w.Reset})
 		}
 		if len(set.Windows) > 0 {
 			out.Sets = append(out.Sets, set)

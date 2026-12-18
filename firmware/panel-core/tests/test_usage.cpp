@@ -3,6 +3,7 @@
 // the deck's zone, the 24 px row and what is drawn in it, the card's row.
 #include <assert.h>
 
+#include <algorithm>
 #include <vector>
 
 #include "deck_model.h"
@@ -170,6 +171,143 @@ int main() {
     int on = 0;
     for (int x = 0; x < S.w; x++) on += buf[(g.ctxY + big_ui::kLineXS / 2) * S.w + x] == T.accent;
     assert(on > 17 * 6);                                 // 17 of 20 segments, 6 px each
+  }
+  // ---- the 5-hour window: it comes hidden, the week never picks it, and it
+  // shows (corner, agent row) only when hot and further along than the week
+  {
+    static DeckFleet d2;
+    deckApply(d2, frame(agentsdeck_link_v1_Frame_snapshot_begin_tag), 0);
+    deckApply(d2, frame(agentsdeck_link_v1_Frame_snapshot_end_tag), 0);
+    agentsdeck_link_v1_Frame l = frame(agentsdeck_link_v1_Frame_limits_tag);
+    addSet(l.body.limits, agentsdeck_link_v1_Tool_TOOL_CLAUDE, "work", 40, agentsdeck_link_v1_LimitLevel_LIMIT_OK, 0);
+    agentsdeck_link_v1_LimitSet& ls = l.body.limits.sets[0];
+    ls.as_of_ms = (now - 180) * 1000;
+    ls.windows_count = 2;
+    snprintf(ls.windows[1].label, sizeof ls.windows[1].label, "5 hours");
+    ls.windows[1].used = 86;
+    ls.windows[1].level = agentsdeck_link_v1_LimitLevel_LIMIT_NEAR;
+    ls.windows[1].hidden = true;
+    assert(deckApply(d2, l, 0));
+    const LimitSet& s = d2.fleet.limits[0];
+    assert(s.asOf == now - 180 && s.count == 2 && !s.win[0].hidden && s.win[1].hidden);
+    assert(usageWeek(s) == &s.win[0] && usageFive(s) == &s.win[1]);
+    assert(usageNow(s) == &s.win[1]);                    // 86% of 5 hours beats 40% of the week
+    char v[40];
+    usageCornerText(s, now, 0, v, sizeof v);
+    assert(!strcmp(v, "5h 86%"));
+
+    LimitSet t = s;
+    t.win[0].used = 90;                                  // the week is further along
+    assert(usageNow(t) == &t.win[0]);
+    usageCornerText(t, now, 0, v, sizeof v);
+    assert(!strcmp(v, "90%"));
+    t = s;
+    t.win[1].used = 50;
+    t.win[1].level = LimitLevel::Ok;                     // not hot: the week
+    assert(usageNow(t) == &t.win[0]);
+    t = s;
+    t.win[1].stale = true;                               // reset since: not known
+    assert(usageNow(t) == &t.win[0]);
+    t = s;
+    t.win[0] = t.win[1];                                 // only the 5-hour window
+    t.count = 1;
+    assert(!usageWeek(t) && usageNow(t) == &t.win[0]);
+    t.win[0].level = LimitLevel::Ok;
+    t.win[0].used = 14;
+    assert(usageNow(t) == &t.win[0]);                    // all it has: shown, not cool or hot
+    usageCornerText(t, now, 0, v, sizeof v);
+    assert(!strcmp(v, "5h 14%"));
+
+    // The corner picks work by its 5-hour window, and is wider for the "5h ".
+    Fleet g = f;
+    g.limits[1] = s;                                     // work, the account in use
+    snprintf(g.limits[1].account, sizeof g.limits[1].account, "work");
+    int src[2];
+    assert(usageCorner(g, src) == 2 && src[0] == 1);
+    assert(usageCornerW(g, now) > usageCornerW(f, now));   // "5h 86%" is longer than "86%"
+  }
+
+  // ---- the usage page: tap the corner; back, BOOT or a swipe right leave it
+  {
+    std::vector<uint16_t> buf(S.w * S.h);
+    Canvas c{buf.data(), S.w, S.h};
+    const Theme T = deckTheme(false);
+    Fleet g = f;
+    g.serverTime = now;
+    g.limits[1].count = 2;                               // work: the week and the 5-hour window
+    LimitWin& five = g.limits[1].win[1];
+    five = LimitWin{};
+    snprintf(five.label, sizeof five.label, "5 hours");
+    five.used = 14;
+    five.hidden = true;
+    five.resetsAt = now + 3600;
+    PanelUi ui;
+    ui.usage = true;
+    BigPanel P(S);
+    auto tap = [&](int x, int y) {
+      bigTouch(ui, S, g, true, x, y, DeckScope::Admin, 100);
+      bigTouch(ui, S, g, false, x, y, DeckScope::Admin, 150);
+    };
+    const BigGrid grid = bigGridFor(S, ui, bigPages(g));
+    const Rect z = bigUsageZone(S, grid, bigBars(S, grid, ui, bigPages(g)), g);
+    assert(z.x == 0 && z.y + z.h == S.h && z.w > 10 + usageCornerW(g, now) && z.y >= grid.y0 + 4 * grid.cellH + 3 * grid.gap);
+    assert(bigHit(S, ui, g, 20, 468, DeckScope::Admin).kind == Hit::Usage);
+    assert(bigHit(S, ui, g, S.w - 20, 468, DeckScope::Admin).kind != Hit::Usage);   // not the whole row
+    Fleet bare = g;
+    bare.limitCount = 0;
+    assert(!bigUsageZone(S, grid, BigBars{}, bare).w);   // nothing shown: nothing to tap
+    BigBars near = BigBars{};                            // a page bar close by: the zone stops short of it
+    near.n = 1;
+    near.r[0] = Rect{60, 460, 30, 8};
+    assert(bigUsageZone(S, grid, near, g).w == 56);
+
+    tap(20, 468);
+    assert(ui.screen == Screen::Usage);
+    assert(!bigTick(ui, g, 200) && ui.screen == Screen::Usage);   // no agent open: it stays
+    PanelInput in{&g, LinkState::Live, "test", DeckScope::Admin, 0, now, &ui, 0};
+    P.draw(c, in);
+    const BigReply geo = bigReplyGeom(S);
+    // work's rows: its week (86%, near) orange, its 5 hours (14%) in ink, 3 segments.
+    auto segs = [&](int y, uint16_t col) {
+      int k = 0;
+      for (int x = 0; x < S.w; x++) k += buf[(y + big_ui::kLineM / 2) * S.w + x] == col;
+      return k / 6;
+    };
+    const int set1 = geo.text.y + big_ui::kLineXS + 6 + big_ui::kLineM + 10;   // personal: header, its week, the gap
+    const int weekY = set1 + big_ui::kLineXS + 6, fiveY = weekY + big_ui::kLineM;
+    assert(segs(weekY, T.accent) >= 17);
+    assert(segs(fiveY, T.ink) >= 3 && segs(fiveY, T.accent) == 0);
+
+    tap(geo.back.x + 5, geo.back.y + 5);
+    assert(ui.screen == Screen::Home);
+    tap(20, 468);
+    bigButton(ui, g);
+    assert(ui.screen == Screen::Home);
+    tap(20, 468);
+    bigTouch(ui, S, g, true, 100, 200, DeckScope::Admin, 300);
+    bigTouch(ui, S, g, true, 220, 205, DeckScope::Admin, 350);
+    bigTouch(ui, S, g, false, 220, 205, DeckScope::Admin, 400);
+    assert(ui.screen == Screen::Home);
+
+    // More than fits: four accounts of four windows end in "+N more", and
+    // nothing is drawn under the text.
+    Fleet full = g;
+    full.limitCount = kMaxLimitSets;
+    for (int i = 0; i < kMaxLimitSets; i++) {
+      full.limits[i] = g.limits[1];
+      full.limits[i].count = kMaxLimitWindows;
+      for (int k = 2; k < kMaxLimitWindows; k++) {
+        full.limits[i].win[k] = g.limits[1].win[0];
+        snprintf(full.limits[i].win[k].label, sizeof full.limits[i].win[k].label, "model %d", k);
+      }
+    }
+    tap(20, 468);
+    in.fleet = &full;
+    std::fill(buf.begin(), buf.end(), 0);
+    P.draw(c, in);
+    const int bottom = geo.text.y + geo.text.h;
+    for (int y = bottom; y < geo.back.y; y++)
+      for (int x = 0; x < S.w; x++) assert(buf[y * S.w + x] == T.bg);
   }
   puts("usage: ok");
   return 0;
