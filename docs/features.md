@@ -203,7 +203,7 @@ shows where you are. **back**, the BOOT button or a swipe right takes you back t
 keep talking to the agent while you read.
 
 The page shows the answer as plain text: Markdown marks such as bold and code fences go, bullets
-stay. The deck keeps up to 24,000 characters of each answer; a longer one ends in "…". The board
+stay, and code keeps its indentation (a long code line goes on under it). The deck keeps up to 24,000 characters of each answer; a longer one ends in "…". The board
 asks for it only when you open the page, a few kilobytes at a time, so other boards and every
 other screen are unaffected. Any board can read it with the `view` scope.
 

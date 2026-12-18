@@ -744,6 +744,26 @@ int main() {
       assert(t.empty() || (t.front() != ' ' && t.back() != ' '));          // broken at spaces, not inside words
     }
     assert(!strncmp(v.text + v.line[v.lines - 1].start, "That's all.", 11) && v.line[v.lines - 2].len == 0);
+    // Indented code keeps its indentation, and a wrapped line of it goes on
+    // under that indentation (up to half a line). Its indentation is no place to break.
+    {
+      const std::string code = "def f():\n    return some_function(argument_one, argument_two)\n"
+                               "        abcdefghijklmnopqrstuvwxyz0123456789ABCD\n" + std::string(20, ' ') + "x = deep_inside_a_nest(of, calls)";
+      replyOpen(v, "i", 30);
+      replyAccept(v, "i", 0, (uint32_t)code.size(), 333, code.data(), code.size());
+      assert(v.state == ReplyState::Done);
+      auto row = [&](int i) { return std::string(v.text + v.line[i].start, v.line[i].len); };
+      assert(row(0) == "def f():" && !v.line[0].indent);
+      assert(row(1) == "    return" && !v.line[1].indent);
+      assert(row(2) == "some_function(argument_one" && v.line[2].indent == 4);
+      assert(row(3) == ", argument_two)" && v.line[3].indent == 4);
+      assert(row(4) == "        abcdefghijklmnopqrstuv" && !v.line[4].indent);   // not broken after the spaces
+      assert(row(5) == "wxyz0123456789ABCD" && v.line[5].indent == 8);
+      assert(row(6).size() <= 30 && row(6).compare(0, 21, std::string(20, ' ') + "x") == 0 && !v.line[6].indent);
+      for (int i = 7; i < v.lines; i++) assert(v.line[i].indent == 15);     // 20 spaces: half a line
+      for (int i = 0; i < v.lines; i++) assert(v.line[i].indent + utf8Len(row(i).c_str()) <= 30);
+      assert(v.lines >= 8);
+    }
     // A newer reply while it comes: start over. A page not asked for: ask again.
     replyOpen(v, "i", 30);
     replyAccept(v, "i", 0, total, 111, reply.data(), 1000);

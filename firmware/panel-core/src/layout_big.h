@@ -1472,7 +1472,8 @@ static inline void replyPage(Canvas& c, const BigSpec& S, const Theme& T, const 
       const size_t n = l.len < sizeof buf ? l.len : sizeof buf - 1;
       memcpy(buf, v->text + l.start, n);
       buf[n] = '\0';
-      lineAt(c, FONT_M13, kLineM, g.text.x, y, buf, kText, g.text.w);
+      const int in = l.indent * FONT_M13.cellW;
+      lineAt(c, FONT_M13, kLineM, g.text.x + in, y, buf, kText, g.text.w - in);
     }
     const char* end = nullptr;   // what it says after the lines
     switch (v->state) {

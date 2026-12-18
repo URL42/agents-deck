@@ -28,6 +28,7 @@ enum class ReplyState : uint8_t {
 struct ReplyLine {
   uint32_t start;   // into ReplyView.text
   uint16_t len;     // bytes; 0: a blank line between paragraphs
+  uint8_t indent;   // characters to leave before it: a wrapped line of indented code
 };
 
 struct ReplyView {
@@ -87,7 +88,7 @@ static inline void replyClose(ReplyView& v) {
   v.following = v.flinging = false;
 }
 
-static inline bool replyPush(ReplyView& v, uint32_t start, uint32_t len) {
+static inline bool replyPush(ReplyView& v, uint32_t start, uint32_t len, int indent = 0) {
   if (v.lines == v.lineCap) {
     const int cap = v.lineCap ? v.lineCap * 2 : 128;
     void* p = replyMem(v.line, (size_t)cap * sizeof(ReplyLine));
@@ -95,29 +96,36 @@ static inline bool replyPush(ReplyView& v, uint32_t start, uint32_t len) {
     v.line = (ReplyLine*)p;
     v.lineCap = cap;
   }
-  v.line[v.lines++] = ReplyLine{start, (uint16_t)(len > 0xFFFF ? 0xFFFF : len)};
+  v.line[v.lines++] = ReplyLine{start, (uint16_t)(len > 0xFFFF ? 0xFFFF : len), (uint8_t)indent};
   return true;
 }
 
 // One paragraph, text[p, e), into lines of at most v.per characters, broken
-// at spaces where it can be. An empty one is one blank line.
+// at spaces where it can be. An empty one is one blank line. One that starts
+// with spaces (indented code) goes on under its own indentation, up to half
+// a line of it.
 static inline bool replyWrapPara(ReplyView& v, uint32_t p, uint32_t e) {
   if (p == e) return replyPush(v, p, 0);
   const char* t = v.text;
+  uint32_t lead = p;
+  while (lead < e && t[lead] == ' ') lead++;
+  const int hang = (int)(lead - p) < v.per / 2 ? (int)(lead - p) : v.per / 2;
   uint32_t s = p;
+  int indent = 0;
   while (s < e) {
     uint32_t q = s, space = 0;
     bool spaced = false;
-    for (int k = 0; q < e && k < v.per; k++) {
-      if (t[q] == ' ') { space = q; spaced = true; }
+    for (int k = indent; q < e && k < v.per; k++) {
+      if (t[q] == ' ' && q >= lead) { space = q; spaced = true; }   // not in the indentation
       q++;
       while (q < e && ((unsigned char)t[q] & 0xC0) == 0x80) q++;   // the rest of the character
     }
     uint32_t end = q;
     if (q < e && t[q] != ' ' && spaced && space > s) end = space;   // a word goes on: break before it
-    if (!replyPush(v, s, end - s)) return false;
+    if (!replyPush(v, s, end - s, indent)) return false;
     s = end;
     while (s < e && t[s] == ' ') s++;
+    indent = hang;
   }
   return true;
 }

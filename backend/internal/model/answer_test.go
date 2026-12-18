@@ -28,6 +28,25 @@ func TestAnswerText(t *testing.T) {
 	}
 }
 
+func TestReplyKeepsCode(t *testing.T) {
+	md := "Try this:\n\n```python\ndef f(**kw):\n    # a *comment*\n\n\n\tif kw:   \n\t\treturn 1\n\n```\nDone.\n\n" +
+		"1. Then:\n   ```sh\n   cd x\n     ls\n   ```\n" +
+		"````md\n```\nnot the end\n````\n" +
+		"  - item\n    ```\n  \tx\n\n    ```\nNext ```js``` span\n" +
+		"~~~\n  open to the end"
+	want := "Try this:\n\ndef f(**kw):\n    # a *comment*\n\n\n    if kw:\n        return 1\nDone.\n\n" +
+		"1. Then:\ncd x\n  ls\n```\nnot the end\n" +
+		"• item\nx\nNext js span\n" +
+		"  open to the end"
+	if got := ReplyText(md); got != want {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+	// The one-line summary collapses the indentation.
+	if got := AnswerText("```\n  a  b\n```"); got != "a b" {
+		t.Fatalf("summary %q", got)
+	}
+}
+
 func TestReplyTextKeepsLines(t *testing.T) {
 	md := "# Done\n\nI changed **two** things:\n\n- the `login` check\n- a test\n\n```go\nx := 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"
 	want := "Done\n\nI changed two things:\n\n• the login check\n• a test\n\nx := 1\n\na · b\n1 · 2"

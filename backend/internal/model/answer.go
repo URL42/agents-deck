@@ -31,7 +31,8 @@ func ReplyText(md string) string {
 
 // AnswerLines turns a reply written in Markdown into plain text lines:
 //
-//   - code fences go, the code inside them stays
+//   - code fences go; the code between them stays as written, indentation
+//     included (tabs become spaces), with none of the changes below
 //   - headings, quotes and horizontal rules lose their marks
 //   - list bullets become "•"; numbered items keep their numbers
 //   - table rows become their cells joined by " · "; separator rows go
@@ -41,14 +42,42 @@ func ReplyText(md string) string {
 func AnswerLines(md string) []string {
 	var out []string
 	gap := false
+	fence, indent := "", 0 // in a code block: its fence ("```", "~~~~") and how far that is indented
+	blanks := -1           // blank lines in the code block, kept once code follows; -1: no code line yet
 	for _, ln := range strings.Split(md, "\n") {
 		t := strings.TrimSpace(ln)
+		if fence != "" {
+			if strings.HasPrefix(t, fence) && strings.Trim(t, fence[:1]) == "" { // the closing fence
+				fence = ""
+				continue
+			}
+			code := strings.TrimRight(trimIndent(expandTabs(ln), indent), " \r")
+			switch {
+			case code == "" && blanks >= 0:
+				blanks++
+			case code != "":
+				if gap && len(out) > 0 {
+					out = append(out, "")
+				}
+				for ; blanks > 0; blanks-- {
+					out = append(out, "")
+				}
+				gap, blanks = false, 0
+				out = append(out, code)
+			}
+			continue
+		}
 		switch {
 		case t == "":
 			gap = len(out) > 0
 			continue
-		case strings.HasPrefix(t, "```"), strings.HasPrefix(t, "~~~"):
-			continue // a fence line; the code between fences stays as text
+		case strings.HasPrefix(t, "```") && !strings.Contains(strings.TrimLeft(t, "`"), "`"), // not a code span: ```x```
+			strings.HasPrefix(t, "~~~"):
+			fence = t[:len(t)-len(strings.TrimLeft(t, t[:1]))]
+			lead := expandTabs(ln)
+			indent = len(lead) - len(strings.TrimLeft(lead, " "))
+			blanks = -1
+			continue
 		case ruleLine.MatchString(t), tableRule.MatchString(t):
 			continue
 		}
@@ -77,6 +106,36 @@ func AnswerLines(md string) []string {
 		out = append(out, inline(t))
 	}
 	return out
+}
+
+// trimIndent takes up to n spaces off the start of a line: a code block's
+// own indentation (as in a list item), which its lines share.
+func trimIndent(ln string, n int) string {
+	for i := 0; i < n && strings.HasPrefix(ln, " "); i++ {
+		ln = ln[1:]
+	}
+	return ln
+}
+
+// expandTabs turns tabs into spaces, to the next multiple of 4: the boards
+// have no tab character.
+func expandTabs(ln string) string {
+	if !strings.Contains(ln, "\t") {
+		return ln
+	}
+	var b strings.Builder
+	col := 0
+	for _, r := range ln {
+		if r == '\t' {
+			n := 4 - col%4
+			b.WriteString(strings.Repeat(" ", n))
+			col += n
+			continue
+		}
+		b.WriteRune(r)
+		col++
+	}
+	return b.String()
 }
 
 // clipRunes keeps at most n characters, the last one "…" when cut.
