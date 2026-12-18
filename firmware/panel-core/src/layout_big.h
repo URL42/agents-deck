@@ -268,10 +268,25 @@ struct BigButtons {
   Rect r[4];
 };
 
+// Talking to the agent on its card (Server.dictation): offered (a microphone
+// beside back), listening (the wide button says so; tap it to stop), or its
+// words typed in, waiting for "send" (Return) in the wide one.
+enum class BigTalk : uint8_t { None, Offer, Listening, Send };
+
+static inline BigTalk bigTalk(const PanelUi& ui, const Fleet& f, const Agent& a, DeckScope scope) {
+  if (!kCanDictate || !f.dictation || !canAct(scope)) return BigTalk::None;
+  if (!strcmp(ui.talkId, a.id)) return BigTalk::Listening;   // also once it exited: stop stays at hand
+  if (a.status == Status::Exited) return BigTalk::None;
+  if (!strcmp(ui.enterId, a.id)) return BigTalk::Send;
+  return BigTalk::Offer;
+}
+
 // The card's: back, then the wide one (open in terminal; resume or remove once
 // it has exited), then interrupt while it runs, stop while it doesn't. What
 // the scope allows: focus and interrupt need act, stop, resume and remove admin.
-static inline BigButtons bigCardButtons(const BigSpec& S, const Agent& a, DeckScope scope) {
+// Talking (BigTalk): a microphone after back, and the wide one says
+// "listening" or "send" meanwhile.
+static inline BigButtons bigCardButtons(const BigSpec& S, const Agent& a, DeckScope scope, BigTalk talk = BigTalk::None) {
   using namespace big_ui;
   BigButtons b;
   const bool exited = a.status == Status::Exited, running = a.status == Status::Running;
@@ -288,7 +303,15 @@ static inline BigButtons bigCardButtons(const BigSpec& S, const Agent& a, DeckSc
     wide = a.resumable ? Hit::Resume : Hit::Stop;
     if (a.resumable) side = Hit::Stop;
   }
-  const int x = kPadX + kBtnH + kBtnGap, sideX = side != Hit::None ? right - kSideW : right + kBtnGap;
+  int x = kPadX + kBtnH + kBtnGap;
+  const int sideX = side != Hit::None ? right - kSideW : right + kBtnGap;
+  if (talk == BigTalk::Offer || talk == BigTalk::Send) {
+    b.kind[b.n] = Hit::Talk;
+    b.r[b.n++] = Rect{x, y, kBtnH, kBtnH};
+    x += kBtnH + kBtnGap;
+  }
+  if (talk == BigTalk::Listening) wide = Hit::Talk;
+  else if (talk == BigTalk::Send) wide = Hit::Enter;
   if (wide != Hit::None) {
     b.kind[b.n] = wide;
     b.r[b.n++] = Rect{x, y, sideX - kBtnGap - x, kBtnH};
@@ -459,7 +482,7 @@ static inline PanelHit bigHit(const BigSpec& S, const PanelUi& ui, const Fleet& 
   const Agent& a = f.agents[i];
   h.agent = i;
   if (ui.screen == Screen::Card) {
-    const BigButtons b = bigCardButtons(S, a, scope);
+    const BigButtons b = bigCardButtons(S, a, scope, bigTalk(ui, f, a, scope));
     for (int k = 0; k < b.n; k++)
       if (b.r[k].contains(x, y)) { h.kind = b.kind[k]; return h; }
     const BigHead hd = bigHead(S, a, false);
@@ -520,6 +543,25 @@ static inline DeckCommand bigTap(PanelUi& ui, const Fleet& f, const PanelHit& h,
       } else {
         ui.stopArmedUntil = ms + kStopArmMs;   // first tap: arm
       }
+      break;
+    case Hit::Talk: {
+      const Agent& a = f.agents[h.agent];
+      if (!strcmp(ui.talkId, a.id)) {          // listening: stop, the words go in
+        out = talkStopFor(ui, ms);
+        uiToast(ui, "typing it in\xE2\x80\xA6", ms, 1500);
+      } else {
+        out = commandFor(DeckCmd::TalkStart, a);
+        snprintf(ui.talkId, sizeof ui.talkId, "%s", a.id);
+        ui.talkSince = ms;
+        ui.enterId[0] = '\0';
+        uiToast(ui, "talk now", ms, 1200);
+      }
+      break;
+    }
+    case Hit::Enter:
+      out = commandFor(DeckCmd::TalkEnter, f.agents[h.agent]);
+      ui.enterId[0] = '\0';
+      uiToast(ui, "sent", ms, 1000);
       break;
     case Hit::Hatch:
       if (!kCanHatch) { uiToast(ui, "hatch it on the deck", ms); break; }
@@ -650,7 +692,12 @@ static inline void bigResult(PanelUi& ui, uint32_t seq, uint32_t code, uint32_t 
   if (!seq || seq != ui.cmdSeq) return;
   ui.cmdSeq = 0;
   if (code == 204 || code == 200) return;
-  if (code == 403) uiToast(ui, "not allowed: scope", ms);
+  if (ui.cmdKind == DeckCmd::TalkStart) {      // not listening after all
+    ui.talkId[0] = '\0';
+    uiToast(ui, code == 409 ? "dictation is off on the Mac" : "couldn't start listening", ms);
+  } else if (ui.cmdKind == DeckCmd::TalkEnter) {
+    uiToast(ui, code == 409 ? "it's asking: answer it" : "press return on the Mac", ms);
+  } else if (code == 403) uiToast(ui, "not allowed: scope", ms);
   else if (code == 409) uiToast(ui, "the prompt changed", ms);
   else {
     char b[24];
@@ -1137,6 +1184,10 @@ static inline void icon(Canvas& c, Hit kind, int cx, int cy, int size, uint16_t 
   };
   if (kind == Hit::Back) {   // a chevron pointing left
     for (int i = 0; i < 5; i++) { r(9 - i, 3 + i, 2, 2); r(9 - i, 11 - i, 2, 2); }
+  } else if (kind == Hit::Talk) {   // a microphone: head, cup, stem, foot
+    r(7, 0, 2, 1); r(6, 1, 4, 8);
+    r(4, 6, 1, 4); r(11, 6, 1, 4); r(5, 10, 1, 1); r(10, 10, 1, 1); r(6, 11, 4, 1);
+    r(7, 12, 2, 2); r(5, 14, 6, 1);
   } else {
     r(4, 4, 8, 8);
   }
@@ -1144,11 +1195,12 @@ static inline void icon(Canvas& c, Hit kind, int cx, int cy, int size, uint16_t 
 
 // A square-cornered button (AgentButton, square): its label in capitals,
 // centred; the back button its chevron.
-static inline void button(Canvas& c, const Rect& r, const char* text, uint16_t fill, uint16_t ink, uint16_t edge, bool back = false) {
+static inline void button(Canvas& c, const Rect& r, const char* text, uint16_t fill, uint16_t ink, uint16_t edge, bool back = false,
+                          Hit glyph = Hit::None) {
   c.rect(r.x, r.y, r.w, r.h, edge);
   if (fill != edge) c.rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, fill);
-  if (back) {
-    icon(c, Hit::Back, r.x + r.w / 2, r.y + r.h / 2, r.h / 2 - 2, ink);
+  if (back || glyph != Hit::None) {
+    icon(c, back ? Hit::Back : glyph, r.x + r.w / 2, r.y + r.h / 2, r.h / 2 - 2, ink);
     return;
   }
   const int w = upperW(FONT_M13, text) < r.w - 8 ? upperW(FONT_M13, text) : r.w - 8;
@@ -1425,7 +1477,8 @@ static inline void card(Canvas& c, const BigSpec& S, const Theme& T, const Panel
     if (sw) c.text(FONT_XS, right - sw, g.whereY, server, T.dim);
   }
   // The buttons: sharp, in a row.
-  const BigButtons b = bigCardButtons(S, a, in.scope);
+  const BigTalk talk = in.fleet ? bigTalk(ui, *in.fleet, a, in.scope) : BigTalk::None;
+  const BigButtons b = bigCardButtons(S, a, in.scope, talk);
   const bool armed = (int32_t)(ui.stopArmedUntil - in.ms) > 0;
   for (int i = 0; i < b.n; i++) {
     const bool pressed = ui.pressed.kind == b.kind[i];
@@ -1438,6 +1491,16 @@ static inline void card(Canvas& c, const BigSpec& S, const Theme& T, const Panel
         break;
       case Hit::Resume: button(c, r, "resume", pressed ? T.accent : T.ink, T.bg, pressed ? T.accent : T.ink); break;
       case Hit::Interrupt: button(c, r, "interrupt", pressed ? T.ink : T.bg, pressed ? T.bg : T.ink, pressed ? T.ink : kRule); break;
+      case Hit::Talk:
+        if (talk == BigTalk::Listening) {   // the wide one: how long, and how to stop
+          char t[32];
+          snprintf(t, sizeof t, "listening %us" DECK_DOT "stop", (unsigned)((in.ms - ui.talkSince) / 1000));
+          button(c, r, t, pressed ? T.ink : T.accent, T.bg, pressed ? T.ink : T.accent);
+        } else {
+          button(c, r, "", pressed ? T.ink : T.bg, pressed ? T.bg : T.ink, pressed ? T.ink : kRule, false, Hit::Talk);
+        }
+        break;
+      case Hit::Enter: button(c, r, "send", pressed ? T.ink : T.accent, T.bg, pressed ? T.ink : T.accent); break;
       default: {
         const bool exited = a.status == Status::Exited, hot = pressed || (armed && !exited);
         button(c, r, exited ? "remove" : armed ? "again" : "stop", hot ? T.accent : T.bg, hot ? T.bg : T.ink, hot ? T.accent : kRule);

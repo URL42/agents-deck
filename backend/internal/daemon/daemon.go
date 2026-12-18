@@ -49,6 +49,9 @@ type Config struct {
 	// Rex: mirror Claude agents running in Rex's terminals onto the board
 	// (default on).
 	Rex *bool `json:"rex"`
+	// Dictation: talk to agents from the deck through a dictation app on
+	// the Mac (dictate.go). Off unless set.
+	Dictation *Dictation `json:"dictation,omitempty"`
 	// CodexWindowHours: threads updated within this many hours are shown (default 6).
 	CodexWindowHours float64 `json:"codexWindowHours"`
 	// ExitedTTLSeconds: how long exited agents stay visible (0 = 10 min, <0 = forever).
@@ -79,6 +82,7 @@ type Daemon struct {
 	herdr     herdrWatch
 	cmux      cmuxWatch
 	rex       rexWatch
+	dict      dictating       // the dictation the deck started (dictate.go)
 	front     string          // tmux session of the focused terminal (last tick)
 	panes     map[string]bool // our panes' terminals (last tick)
 	panesAt   time.Time

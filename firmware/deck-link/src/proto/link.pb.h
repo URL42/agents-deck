@@ -143,6 +143,12 @@ typedef enum _agentsdeck_link_v1_FirmwareState {
     agentsdeck_link_v1_FirmwareState_FIRMWARE_REFUSED = 5 /* the board won't take this offer (another board's image, on USB, no second slot, busy) */
 } agentsdeck_link_v1_FirmwareState;
 
+typedef enum _agentsdeck_link_v1_DictateDo {
+    agentsdeck_link_v1_DictateDo_DICTATE_START = 0,
+    agentsdeck_link_v1_DictateDo_DICTATE_STOP = 1,
+    agentsdeck_link_v1_DictateDo_DICTATE_ENTER = 2
+} agentsdeck_link_v1_DictateDo;
+
 /* Struct definitions */
 typedef struct _agentsdeck_link_v1_Display {
     uint32_t width;
@@ -197,6 +203,7 @@ typedef struct _agentsdeck_link_v1_Server {
     char version[24];
     int64_t time_ms;
     int32_t utc_offset_s; /* the deck's local time minus UTC, in seconds: boards show clock times ("thu 09:00") with it */
+    bool dictation; /* you can talk to agents from the board (Dictate): a dictation app is set up on the Mac */
 } agentsdeck_link_v1_Server;
 
 typedef struct _agentsdeck_link_v1_SnapshotBegin {
@@ -735,6 +742,16 @@ typedef struct _agentsdeck_link_v1_AgentChanged {
     agentsdeck_link_v1_Agent agent; /* complete for the subscribed field groups */
 } agentsdeck_link_v1_AgentChanged;
 
+/* Dictate talks to an agent through the dictation app on the Mac (only when
+ Server.dictation): DICTATE_START brings the agent's terminal forward and
+ starts listening, DICTATE_STOP stops and the app types the words into the
+ agent's prompt, DICTATE_ENTER presses Return there to send them (422 when
+ the deck can't type into that session: press Return on the Mac). */
+typedef struct _agentsdeck_link_v1_Dictate {
+    char agent_id[12];
+    agentsdeck_link_v1_DictateDo action;
+} agentsdeck_link_v1_Dictate;
+
 typedef struct _agentsdeck_link_v1_Frame {
     uint32_t seq;
     pb_size_t which_body;
@@ -802,6 +819,7 @@ typedef struct _agentsdeck_link_v1_Frame {
         agentsdeck_link_v1_HatchPet hatch_pet; /* POST /v1/agents/{id}/pet/hatch */
         agentsdeck_link_v1_ListMachines list_machines; /* GET /v1/machines */
         agentsdeck_link_v1_GetLinks get_links; /* GET /v1/links */
+        agentsdeck_link_v1_Dictate dictate; /* POST /v1/agents/{id}/dictate */
     } body;
 } agentsdeck_link_v1_Frame;
 
@@ -874,6 +892,10 @@ extern "C" {
 #define _agentsdeck_link_v1_FirmwareState_MIN agentsdeck_link_v1_FirmwareState_FIRMWARE_UNSPECIFIED
 #define _agentsdeck_link_v1_FirmwareState_MAX agentsdeck_link_v1_FirmwareState_FIRMWARE_REFUSED
 #define _agentsdeck_link_v1_FirmwareState_ARRAYSIZE ((agentsdeck_link_v1_FirmwareState)(agentsdeck_link_v1_FirmwareState_FIRMWARE_REFUSED+1))
+
+#define _agentsdeck_link_v1_DictateDo_MIN agentsdeck_link_v1_DictateDo_DICTATE_START
+#define _agentsdeck_link_v1_DictateDo_MAX agentsdeck_link_v1_DictateDo_DICTATE_ENTER
+#define _agentsdeck_link_v1_DictateDo_ARRAYSIZE ((agentsdeck_link_v1_DictateDo)(agentsdeck_link_v1_DictateDo_DICTATE_ENTER+1))
 
 
 #define agentsdeck_link_v1_Hello_inputs_ENUMTYPE agentsdeck_link_v1_Input
@@ -968,6 +990,8 @@ extern "C" {
 #define agentsdeck_link_v1_FirmwareStatus_state_ENUMTYPE agentsdeck_link_v1_FirmwareState
 
 
+#define agentsdeck_link_v1_Dictate_action_ENUMTYPE agentsdeck_link_v1_DictateDo
+
 
 /* Initializer values for message structs */
 #define agentsdeck_link_v1_Frame_init_default    {0, 0, {agentsdeck_link_v1_Hello_init_default}}
@@ -979,7 +1003,7 @@ extern "C" {
 #define agentsdeck_link_v1_Subscribe_init_default {0, 0, 0}
 #define agentsdeck_link_v1_SnapshotBegin_init_default {false, agentsdeck_link_v1_Server_init_default, 0}
 #define agentsdeck_link_v1_SnapshotEnd_init_default {0}
-#define agentsdeck_link_v1_Server_init_default   {"", "", 0, 0}
+#define agentsdeck_link_v1_Server_init_default   {"", "", 0, 0, 0}
 #define agentsdeck_link_v1_AgentChanged_init_default {false, agentsdeck_link_v1_Agent_init_default}
 #define agentsdeck_link_v1_AgentRemoved_init_default {""}
 #define agentsdeck_link_v1_Agent_init_default    {"", 0, "", "", _agentsdeck_link_v1_Tool_MIN, _agentsdeck_link_v1_Status_MIN, 0, "", "", "", "", "", "", false, agentsdeck_link_v1_Activity_init_default, "", false, agentsdeck_link_v1_Prompt_init_default, "", false, agentsdeck_link_v1_Tokens_init_default, false, agentsdeck_link_v1_Context_init_default, 0, 0, 0, 0, 0, 0, 0, 0, false, agentsdeck_link_v1_Hat_init_default, 0, {agentsdeck_link_v1_Subagent_init_default, agentsdeck_link_v1_Subagent_init_default, agentsdeck_link_v1_Subagent_init_default, agentsdeck_link_v1_Subagent_init_default, agentsdeck_link_v1_Subagent_init_default, agentsdeck_link_v1_Subagent_init_default}, 0, 0, 0, "", false, agentsdeck_link_v1_Account_init_default, 0, 0, 0, 0, 0, 0, false, agentsdeck_link_v1_Project_init_default, "", false, agentsdeck_link_v1_Pet_init_default, 0, "", 0, "", "", 0, 0, 0}
@@ -1044,6 +1068,7 @@ extern "C" {
 #define agentsdeck_link_v1_FirmwareOffer_init_default {"", "", 0, {0, {0}}, ""}
 #define agentsdeck_link_v1_FirmwareStatus_init_default {_agentsdeck_link_v1_FirmwareState_MIN, 0, ""}
 #define agentsdeck_link_v1_Project_init_default  {"", ""}
+#define agentsdeck_link_v1_Dictate_init_default  {"", _agentsdeck_link_v1_DictateDo_MIN}
 #define agentsdeck_link_v1_Frame_init_zero       {0, 0, {agentsdeck_link_v1_Hello_init_zero}}
 #define agentsdeck_link_v1_Hello_init_zero       {0, "", "", "", false, agentsdeck_link_v1_Display_init_zero, 0, {_agentsdeck_link_v1_Input_MIN, _agentsdeck_link_v1_Input_MIN, _agentsdeck_link_v1_Input_MIN, _agentsdeck_link_v1_Input_MIN}, 0}
 #define agentsdeck_link_v1_Display_init_zero     {0, 0, 0}
@@ -1053,7 +1078,7 @@ extern "C" {
 #define agentsdeck_link_v1_Subscribe_init_zero   {0, 0, 0}
 #define agentsdeck_link_v1_SnapshotBegin_init_zero {false, agentsdeck_link_v1_Server_init_zero, 0}
 #define agentsdeck_link_v1_SnapshotEnd_init_zero {0}
-#define agentsdeck_link_v1_Server_init_zero      {"", "", 0, 0}
+#define agentsdeck_link_v1_Server_init_zero      {"", "", 0, 0, 0}
 #define agentsdeck_link_v1_AgentChanged_init_zero {false, agentsdeck_link_v1_Agent_init_zero}
 #define agentsdeck_link_v1_AgentRemoved_init_zero {""}
 #define agentsdeck_link_v1_Agent_init_zero       {"", 0, "", "", _agentsdeck_link_v1_Tool_MIN, _agentsdeck_link_v1_Status_MIN, 0, "", "", "", "", "", "", false, agentsdeck_link_v1_Activity_init_zero, "", false, agentsdeck_link_v1_Prompt_init_zero, "", false, agentsdeck_link_v1_Tokens_init_zero, false, agentsdeck_link_v1_Context_init_zero, 0, 0, 0, 0, 0, 0, 0, 0, false, agentsdeck_link_v1_Hat_init_zero, 0, {agentsdeck_link_v1_Subagent_init_zero, agentsdeck_link_v1_Subagent_init_zero, agentsdeck_link_v1_Subagent_init_zero, agentsdeck_link_v1_Subagent_init_zero, agentsdeck_link_v1_Subagent_init_zero, agentsdeck_link_v1_Subagent_init_zero}, 0, 0, 0, "", false, agentsdeck_link_v1_Account_init_zero, 0, 0, 0, 0, 0, 0, false, agentsdeck_link_v1_Project_init_zero, "", false, agentsdeck_link_v1_Pet_init_zero, 0, "", 0, "", "", 0, 0, 0}
@@ -1118,6 +1143,7 @@ extern "C" {
 #define agentsdeck_link_v1_FirmwareOffer_init_zero {"", "", 0, {0, {0}}, ""}
 #define agentsdeck_link_v1_FirmwareStatus_init_zero {_agentsdeck_link_v1_FirmwareState_MIN, 0, ""}
 #define agentsdeck_link_v1_Project_init_zero     {"", ""}
+#define agentsdeck_link_v1_Dictate_init_zero     {"", _agentsdeck_link_v1_DictateDo_MIN}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define agentsdeck_link_v1_Display_width_tag     1
@@ -1146,6 +1172,7 @@ extern "C" {
 #define agentsdeck_link_v1_Server_version_tag    2
 #define agentsdeck_link_v1_Server_time_ms_tag    3
 #define agentsdeck_link_v1_Server_utc_offset_s_tag 4
+#define agentsdeck_link_v1_Server_dictation_tag  5
 #define agentsdeck_link_v1_SnapshotBegin_server_tag 1
 #define agentsdeck_link_v1_SnapshotBegin_agent_count_tag 2
 #define agentsdeck_link_v1_AgentRemoved_id_tag   1
@@ -1367,6 +1394,8 @@ extern "C" {
 #define agentsdeck_link_v1_Agent_stuck_tag       53
 #define agentsdeck_link_v1_Agent_rank_tag        54
 #define agentsdeck_link_v1_AgentChanged_agent_tag 1
+#define agentsdeck_link_v1_Dictate_agent_id_tag  1
+#define agentsdeck_link_v1_Dictate_action_tag    2
 #define agentsdeck_link_v1_Frame_seq_tag         1
 #define agentsdeck_link_v1_Frame_hello_tag       10
 #define agentsdeck_link_v1_Frame_welcome_tag     11
@@ -1418,6 +1447,7 @@ extern "C" {
 #define agentsdeck_link_v1_Frame_hatch_pet_tag   70
 #define agentsdeck_link_v1_Frame_list_machines_tag 71
 #define agentsdeck_link_v1_Frame_get_links_tag   72
+#define agentsdeck_link_v1_Frame_dictate_tag     73
 
 /* Struct field encoding specification for nanopb */
 #define agentsdeck_link_v1_Frame_FIELDLIST(X, a) \
@@ -1471,7 +1501,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,firmware_status,body.firmware_status), 
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,link_config,body.link_config),  66) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,hatch_pet,body.hatch_pet),  70) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (body,list_machines,body.list_machines),  71) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (body,get_links,body.get_links),  72)
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,get_links,body.get_links),  72) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (body,dictate,body.dictate),  73)
 #define agentsdeck_link_v1_Frame_CALLBACK NULL
 #define agentsdeck_link_v1_Frame_DEFAULT NULL
 #define agentsdeck_link_v1_Frame_body_hello_MSGTYPE agentsdeck_link_v1_Hello
@@ -1524,6 +1555,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (body,get_links,body.get_links),  72)
 #define agentsdeck_link_v1_Frame_body_hatch_pet_MSGTYPE agentsdeck_link_v1_HatchPet
 #define agentsdeck_link_v1_Frame_body_list_machines_MSGTYPE agentsdeck_link_v1_ListMachines
 #define agentsdeck_link_v1_Frame_body_get_links_MSGTYPE agentsdeck_link_v1_GetLinks
+#define agentsdeck_link_v1_Frame_body_dictate_MSGTYPE agentsdeck_link_v1_Dictate
 
 #define agentsdeck_link_v1_Hello_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   protocol,          1) \
@@ -1588,7 +1620,8 @@ X(a, STATIC,   SINGULAR, UINT32,   agent_count,       2)
 X(a, STATIC,   SINGULAR, STRING,   name,              1) \
 X(a, STATIC,   SINGULAR, STRING,   version,           2) \
 X(a, STATIC,   SINGULAR, INT64,    time_ms,           3) \
-X(a, STATIC,   SINGULAR, INT32,    utc_offset_s,      4)
+X(a, STATIC,   SINGULAR, INT32,    utc_offset_s,      4) \
+X(a, STATIC,   SINGULAR, BOOL,     dictation,         5)
 #define agentsdeck_link_v1_Server_CALLBACK NULL
 #define agentsdeck_link_v1_Server_DEFAULT NULL
 
@@ -2095,6 +2128,12 @@ X(a, STATIC,   SINGULAR, STRING,   name,              2)
 #define agentsdeck_link_v1_Project_CALLBACK NULL
 #define agentsdeck_link_v1_Project_DEFAULT NULL
 
+#define agentsdeck_link_v1_Dictate_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   agent_id,          1) \
+X(a, STATIC,   SINGULAR, UENUM,    action,            2)
+#define agentsdeck_link_v1_Dictate_CALLBACK NULL
+#define agentsdeck_link_v1_Dictate_DEFAULT NULL
+
 extern const pb_msgdesc_t agentsdeck_link_v1_Frame_msg;
 extern const pb_msgdesc_t agentsdeck_link_v1_Hello_msg;
 extern const pb_msgdesc_t agentsdeck_link_v1_Display_msg;
@@ -2169,6 +2208,7 @@ extern const pb_msgdesc_t agentsdeck_link_v1_LinkConfig_msg;
 extern const pb_msgdesc_t agentsdeck_link_v1_FirmwareOffer_msg;
 extern const pb_msgdesc_t agentsdeck_link_v1_FirmwareStatus_msg;
 extern const pb_msgdesc_t agentsdeck_link_v1_Project_msg;
+extern const pb_msgdesc_t agentsdeck_link_v1_Dictate_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
 #define agentsdeck_link_v1_Frame_fields &agentsdeck_link_v1_Frame_msg
@@ -2245,6 +2285,7 @@ extern const pb_msgdesc_t agentsdeck_link_v1_Project_msg;
 #define agentsdeck_link_v1_FirmwareOffer_fields &agentsdeck_link_v1_FirmwareOffer_msg
 #define agentsdeck_link_v1_FirmwareStatus_fields &agentsdeck_link_v1_FirmwareStatus_msg
 #define agentsdeck_link_v1_Project_fields &agentsdeck_link_v1_Project_msg
+#define agentsdeck_link_v1_Dictate_fields &agentsdeck_link_v1_Dictate_msg
 
 /* Maximum encoded size of messages (where known) */
 #define AGENTSDECK_LINK_V1_LINK_PB_H_MAX_SIZE    agentsdeck_link_v1_Frame_size
@@ -2261,6 +2302,7 @@ extern const pb_msgdesc_t agentsdeck_link_v1_Project_msg;
 #define agentsdeck_link_v1_CertIssued_size       1788
 #define agentsdeck_link_v1_CertRequest_size      603
 #define agentsdeck_link_v1_Context_size          22
+#define agentsdeck_link_v1_Dictate_size          15
 #define agentsdeck_link_v1_Dismiss_size          13
 #define agentsdeck_link_v1_Display_size          14
 #define agentsdeck_link_v1_FirmwareOffer_size    200
@@ -2312,9 +2354,9 @@ extern const pb_msgdesc_t agentsdeck_link_v1_Project_msg;
 #define agentsdeck_link_v1_Result_size           103
 #define agentsdeck_link_v1_Resume_size           13
 #define agentsdeck_link_v1_SendPrompt_size       405
-#define agentsdeck_link_v1_Server_size           96
+#define agentsdeck_link_v1_Server_size           98
 #define agentsdeck_link_v1_SetHat_size           175
-#define agentsdeck_link_v1_SnapshotBegin_size    104
+#define agentsdeck_link_v1_SnapshotBegin_size    106
 #define agentsdeck_link_v1_SnapshotEnd_size      0
 #define agentsdeck_link_v1_Stash_size            210
 #define agentsdeck_link_v1_Subagent_size         128

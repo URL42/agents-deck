@@ -22,19 +22,20 @@ type harness struct {
 	focus     func(e store.Entry) error              // shows the agent on the Mac
 	hide      func(e store.Entry)                    // off the deck until it's active again
 	prompt    func(e store.Entry, text string) error // types a prompt and presses Enter
+	enter     func(e store.Entry) error              // presses Enter (sends what was dictated)
 }
 
 // harnessOf is the app an agent runs in, if it runs in one.
 func (d *Daemon) harnessOf(e store.Entry) (harness, bool) {
 	switch e.A.App {
 	case "orca":
-		return harness{d.orcaSend, d.orcaInterrupt, d.orcaFocus, d.orcaHide, d.orcaPrompt}, true
+		return harness{d.orcaSend, d.orcaInterrupt, d.orcaFocus, d.orcaHide, d.orcaPrompt, d.orcaEnter}, true
 	case "herdr":
-		return harness{d.herdrSend, d.herdrInterrupt, d.herdrFocus, d.herdrHide, d.herdrPrompt}, true
+		return harness{d.herdrSend, d.herdrInterrupt, d.herdrFocus, d.herdrHide, d.herdrPrompt, d.herdrEnter}, true
 	case "cmux":
-		return harness{d.cmuxSend, d.cmuxInterrupt, d.cmuxFocus, d.cmuxHide, d.cmuxPrompt}, true
+		return harness{d.cmuxSend, d.cmuxInterrupt, d.cmuxFocus, d.cmuxHide, d.cmuxPrompt, d.cmuxEnter}, true
 	case "rex":
-		return harness{d.rexSend, d.rexInterrupt, d.rexFocus, d.rexHide, d.rexPrompt}, true
+		return harness{d.rexSend, d.rexInterrupt, d.rexFocus, d.rexHide, d.rexPrompt, d.rexEnter}, true
 	}
 	return harness{}, false
 }

@@ -143,6 +143,7 @@ struct Fleet {
   char server[32];
   int64_t serverTime;       // epoch seconds: the deck's clock (deck_model.h keeps it current)
   int32_t utcOffset;        // the deck's local time minus UTC, seconds (Server.utc_offset_s)
+  bool dictation;           // you can talk to agents (Server.dictation): the card offers "talk"
   uint8_t count;            // agents kept, at most kMaxAgents
   uint16_t total;           // agents on the deck
   Agent agents[kMaxAgents]; // ordered by slot

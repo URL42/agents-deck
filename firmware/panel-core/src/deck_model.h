@@ -255,6 +255,7 @@ static inline bool deckApply(DeckFleet& d, const agentsdeck_link_v1_Frame& f, ui
       if (b.has_server) {
         deckSetClock(d, b.server.time_ms, nowMillis);
         d.next.utcOffset = b.server.utc_offset_s;
+        d.next.dictation = b.server.dictation;
       }
       return false;
     }

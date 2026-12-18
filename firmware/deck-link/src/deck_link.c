@@ -460,6 +460,14 @@ uint32_t deck_hatch_pet(deck_link_t *ctx, const char *agent_id)
 	return send_agent_cmd(ctx, agentsdeck_link_v1_Frame_hatch_pet_tag, agentsdeck_link_v1_HatchPet_fields, agent_id);
 }
 
+uint32_t deck_dictate(deck_link_t *ctx, const char *agent_id, agentsdeck_link_v1_DictateDo what)
+{
+	agentsdeck_link_v1_Dictate m;
+	copy_str(m.agent_id, sizeof m.agent_id, agent_id);
+	m.action = what;
+	return send_cmd(ctx, agentsdeck_link_v1_Frame_dictate_tag, agentsdeck_link_v1_Dictate_fields, &m);
+}
+
 uint32_t deck_move(deck_link_t *ctx, const char *agent_id, uint32_t slot)
 {
 	agentsdeck_link_v1_Move m;

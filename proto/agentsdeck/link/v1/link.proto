@@ -86,6 +86,7 @@ message Frame {
     HatchPet hatch_pet = 70;      // POST /v1/agents/{id}/pet/hatch
     ListMachines list_machines = 71;  // GET /v1/machines
     GetLinks get_links = 72;          // GET /v1/links
+    Dictate dictate = 73;             // POST /v1/agents/{id}/dictate
   }
 }
 
@@ -175,6 +176,7 @@ message Server {
   string version = 2;
   int64 time_ms = 3;
   int32 utc_offset_s = 4;  // the deck's local time minus UTC, in seconds: boards show clock times ("thu 09:00") with it
+  bool dictation = 5;      // you can talk to agents from the board (Dictate): a dictation app is set up on the Mac
 }
 
 message AgentChanged {
@@ -763,4 +765,22 @@ message FirmwareStatus {
 message Project {
   string id = 1;
   string name = 2;
+}
+
+// ---- talking to an agent (Frame field 73) -----------------------------
+
+// Dictate talks to an agent through the dictation app on the Mac (only when
+// Server.dictation): DICTATE_START brings the agent's terminal forward and
+// starts listening, DICTATE_STOP stops and the app types the words into the
+// agent's prompt, DICTATE_ENTER presses Return there to send them (422 when
+// the deck can't type into that session: press Return on the Mac).
+message Dictate {
+  string agent_id = 1;
+  DictateDo action = 2;
+}
+
+enum DictateDo {
+  DICTATE_START = 0;
+  DICTATE_STOP = 1;
+  DICTATE_ENTER = 2;
 }

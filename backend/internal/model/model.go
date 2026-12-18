@@ -91,6 +91,9 @@ type Server struct {
 	Name    string    `json:"name"`
 	Version string    `json:"version"`
 	Time    time.Time `json:"time"`
+	// Dictation: you can talk to agents from the deck (POST
+	// /v1/agents/{id}/dictate), through a dictation app set in config.json.
+	Dictation bool `json:"dictation,omitempty"`
 }
 
 // LastPromptMax is how much of an agent's last prompt the deck keeps: enough

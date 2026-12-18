@@ -57,6 +57,12 @@ type Typer interface {
 	Type(id, text string) error
 }
 
+// Dictater talks to an agent through a dictation app on the Mac
+// (POST /v1/agents/{id}/dictate): do is "start", "stop" or "enter".
+type Dictater interface {
+	Dictate(id, do string) error
+}
+
 // Hatcher hatches an agent's pet egg that is ready (POST
 // /v1/agents/{id}/pet/hatch); it returns an error when the egg isn't ready.
 type Hatcher interface {
@@ -120,6 +126,9 @@ var (
 	// ErrReadOnly: the session can't be typed into from the deck (it runs
 	// in another terminal or app). Errors that wrap it answer 422.
 	ErrReadOnly = errors.New("the deck can't type into this session")
+	// ErrDictationOff: POST /v1/agents/{id}/dictate without "dictation" in
+	// config.json. It answers 409.
+	ErrDictationOff = errors.New(`dictation is off: set "dictation" in config.json`)
 )
 
 type Server struct {
@@ -312,6 +321,21 @@ func (s *Server) api() http.Handler {
 	mux.HandleFunc("POST /v1/agents/{id}/queue/{qid}/cancel", s.cancelQueued)
 	mux.HandleFunc("POST /v1/agents/{id}/focus", func(w http.ResponseWriter, r *http.Request) {
 		s.act(w, s.Ctl.Focus(r.PathValue("id")))
+	})
+	mux.HandleFunc("POST /v1/agents/{id}/dictate", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Do string `json:"do"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&body); err != nil || (body.Do != "start" && body.Do != "stop" && body.Do != "enter") {
+			writeErr(w, http.StatusBadRequest, `body must be {"do": "start"|"stop"|"enter"}`)
+			return
+		}
+		dc, ok := s.Ctl.(Dictater)
+		if !ok {
+			s.act(w, ErrDictationOff)
+			return
+		}
+		s.act(w, dc.Dictate(r.PathValue("id"), body.Do))
 	})
 	mux.HandleFunc("POST /v1/agents/{id}/interrupt", func(w http.ResponseWriter, r *http.Request) {
 		s.act(w, s.Ctl.Interrupt(r.PathValue("id")))
@@ -554,7 +578,7 @@ func (s *Server) act(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrBadKey):
 		writeErr(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, ErrBusy), errors.Is(err, ErrAsking), errors.Is(err, ErrStarting), errors.Is(err, ErrExited):
+	case errors.Is(err, ErrBusy), errors.Is(err, ErrAsking), errors.Is(err, ErrStarting), errors.Is(err, ErrExited), errors.Is(err, ErrDictationOff):
 		writeErr(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrReadOnly):
 		writeErr(w, http.StatusUnprocessableEntity, err.Error())

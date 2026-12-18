@@ -197,6 +197,8 @@ type Store struct {
 	saveReq chan struct{}
 	Name    string
 	Version string
+	// Dictation: State.Server.Dictation (talking to agents is set up).
+	Dictation bool
 
 	// Hat gives each agent its hat by working folder (nil: no hats).
 	Hat func(cwd string) *model.Hat
@@ -635,7 +637,7 @@ func (s *Store) snapshot(withRemote bool) model.State {
 		ns = notices.Notices()
 	}
 	return model.State{
-		Server:  model.Server{Name: s.Name, Version: s.Version, Time: time.Now().UTC()},
+		Server:  model.Server{Name: s.Name, Version: s.Version, Time: time.Now().UTC(), Dictation: s.Dictation},
 		Agents:  agents,
 		Limits:  ls,
 		Notices: ns,

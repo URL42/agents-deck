@@ -39,6 +39,7 @@ side to update (not for `hook`, `statusline`, `mcp` and completion, which other 
 | GET | `/v1/agents/{id}/queue` | – | `200` `{"queue": [{"id", "text", "by", "queuedAt"}]}`: the prompts queued for the agent, next first; `by` is who queued it (`mcp:<token>`, or `mcp:<token>/<agent id>` when the deck could tell which agent sent it over `agentctl mcp` ([mcp.md](mcp.md#which-agent-sent-a-call)), a device's name, `web` or `local`). `404` unknown agent |
 | POST | `/v1/agents/{id}/queue/{qid}/cancel` | – | `204`: takes a queued prompt back before it is typed in. `404` when it was sent or cancelled already |
 | POST | `/v1/agents/{id}/focus` | – | `204` — brings the agent's terminal to the front on the Mac (iTerm tab / overlay) |
+| POST | `/v1/agents/{id}/dictate` | `{"do": "start"}`; `do` `start`, `stop` or `enter` | `204`. Talk to the agent through the dictation app set up on the Mac (`dictation` in `config.json`, see [features.md](features.md#talk-to-an-agent)). `start` brings the agent's terminal to the front and starts the app listening. `stop` brings it forward again and stops the app, which types the words into the agent's prompt. `enter` presses Return there to send them. One agent at a time: `start` on another stops the first; the deck stops by itself after `maxSeconds` (120). `409` when dictation isn't set up; `422` for `enter` into a session the deck can't type into (started by hand in another terminal, or the Claude app): press Return on the Mac. `404` unknown agent |
 | POST | `/v1/agents/{id}/interrupt` | – | `204` — sends Esc to the agent (stops the current turn) |
 | POST | `/v1/agents/{id}/dismiss` | – | `204` — stops the agent if still running and removes it from the fleet |
 | POST | `/v1/agents/{id}/move` | `{"slot": 9}` | `204` — puts the agent at board position 0..255; free positions are fine (the board can have gaps), and an agent already there swaps into the mover's old position. Used by drag-and-drop on the web and the panel |
@@ -168,7 +169,8 @@ each message between two agents. The server keeps where the tiles sit; the page 
 ```jsonc
 // State
 {
-  "server": { "name": "workstation", "version": "0.1.0", "time": "2026-10-08T01:02:03Z" },
+  "server": { "name": "workstation", "version": "0.1.0", "time": "2026-10-08T01:02:03Z",
+              "dictation": true },  // you can talk to agents (POST /v1/agents/{id}/dictate); omitted when not set up
   "agents": [ /* Agent, ordered by slot */ ],
   "limits": [ /* Limits, see "Usage limits"; omitted until a tool has reported */ ],
   "notices": [ /* Notice, see "Notices"; omitted when nothing needs you */ ]
@@ -439,7 +441,7 @@ in `agentctl sessions`.
 | scope | may |
 |---|---|
 | `view` | `GET /v1/state`, `/v1/events`, `/v1/hats`, `/v1/accounts`, `/v1/agents/{id}/queue` |
-| `act` | also answer, send and queue prompts (and cancel queued ones), focus, interrupt, move, order, hats |
+| `act` | also answer, send and queue prompts (and cancel queued ones), focus, dictate, interrupt, move, order, hats |
 | `admin` | also dismiss, resume, hand over to another account, restore, `GET /v1/live`, add a live session, change links, ranks and projects |
 
 A request beyond the device's scope gets `403` with the command that would raise it.

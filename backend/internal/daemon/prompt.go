@@ -184,3 +184,15 @@ func (d *Daemon) orcaPrompt(e store.Entry, text string) error {
 	time.Sleep(beforeEnter)
 	return c.Send(e.OrcaTerminal, "\r", false)
 }
+
+// The harnesses' Enter, which sends what was dictated into the prompt.
+func (d *Daemon) rexEnter(e store.Entry) error { return d.rexClient().SendKey(e.RexBlock, "enter") }
+func (d *Daemon) cmuxEnter(e store.Entry) error {
+	return d.cmuxErr(d.cmuxClient().SendKey(e.CmuxSurface, "enter"))
+}
+func (d *Daemon) herdrEnter(e store.Entry) error {
+	return d.herdrClient(e.HerdrSocket).SendKeys(e.HerdrPane, "enter")
+}
+func (d *Daemon) orcaEnter(e store.Entry) error {
+	return d.orcaClient().Send(e.OrcaTerminal, "\r", false)
+}

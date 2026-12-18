@@ -74,7 +74,7 @@ Test it against a fake: a socket in a temp folder (`herdr_test.go`, `cmux_test.g
 
 ### 3. The actions: `harnessOf` in `backend/internal/daemon/harness.go`
 
-Add a case for the harness's name with four functions:
+Add a case for the harness's name with these functions:
 
 | function | does |
 |---|---|
@@ -82,6 +82,8 @@ Add a case for the harness's name with four functions:
 | `interrupt(e)` | presses Esc |
 | `focus(e)` | shows the agent's terminal in the harness and brings the harness forward; clears `A.Unseen` |
 | `hide(e)` | takes the agent off the deck until its state changes; it keeps running in the harness |
+| `prompt(e, text)` | types a prompt (as one paste, `bracketed`) and presses Enter |
+| `enter(e)` | presses Enter alone: it sends what you dictated ([talk to an agent](features.md#talk-to-an-agent)) |
 
 The web dashboard, the menu bar app, the desk panel and the boards need no changes: they show
 **open in &lt;name&gt;** for any agent with `app` set.

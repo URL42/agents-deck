@@ -122,6 +122,8 @@ board                                   deck
   since the tool's last report. An agent whose account or model is out has `out_until_ms` set (rules in
   [protocol.md](../protocol.md#usage-limits)). Reset times are Unix ms; to show them as clock times
   ("thu 09:00") a board adds `Server.utc_offset_s` from `SnapshotBegin`, the deck's local time minus UTC.
+- **Dictation.** `Server.dictation` in `SnapshotBegin` says a dictation app is set up on the Mac: a board
+  may offer to talk to an agent (`Dictate`, see the commands below).
 - **Notices.** With `FIELDS_NOTICES` the deck sends `Notices` after the snapshot's `SnapshotEnd` (when
   there are any) and again whenever they change: what needs you outside an agent, one `Notice` per kind
   (`NOTICE_TELEGRAM_APPROVAL`: chats waiting for approval; `NOTICE_TELEGRAM_ALERT`: open alerts) with its
@@ -159,6 +161,7 @@ the request's `seq`: `Result` (the web API's status code and error text) or a ty
 | `MagicView {agent_ids}` | `POST /v1/magic/view` | act | `Result` |
 | `SetHat {agent_id or folder, shape, color, automatic}` | `POST /v1/agents/{id}/hat`, `POST /v1/hats` | act | `Result` |
 | `HatchPet {agent_id}` | `POST /v1/agents/{id}/pet/hatch` | act | `Result`: 204 when the agent's egg hatched; 409 if it isn't ready (`Pet.ready`). Frame field 70 |
+| `Dictate {agent_id, action}` | `POST /v1/agents/{id}/dictate` | act | `Result`: 204; 409 when dictation isn't set up on the Mac; 422 for `DICTATE_ENTER` into a session the deck can't type into. Offer it only when `SnapshotBegin`'s `Server.dictation` is set. Frame field 73 |
 | `Dismiss`, `Resume` `{agent_id}` | `POST /v1/agents/{id}/dismiss`, `…/resume` | admin | `Result` |
 | `Handoff {agent_id, account}` | `POST /v1/agents/{id}/handoff` | admin | `Result` (200 when it started) |
 | `Restore {agent_ids}` | `POST /v1/restore` | admin | `RestoreResult`: the listed lost agents, or every lost agent when `agent_ids` is empty |

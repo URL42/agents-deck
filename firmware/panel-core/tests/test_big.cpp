@@ -635,6 +635,74 @@ int main() {
     bigTick(plain, f, 0);
     assert(!plain.needsYou);
   }
+  // ---- talking to an agent (Server.dictation): a microphone beside back,
+  // "listening" in the wide button while it listens, then "send"
+  {
+    using namespace big_ui;
+    Fleet f = fleetOf({mk("i", 0, Status::Idle), mk("j", 1, Status::Idle)});
+    f.serverTime = 1;
+    PanelUi ui;
+    const Agent& a = f.agents[0];
+    auto buttons = [&]() { return bigCardButtons(S, a, DeckScope::Act, bigTalk(ui, f, a, DeckScope::Act)); };
+    assert(bigTalk(ui, f, a, DeckScope::Act) == BigTalk::None && buttons().n == 2);      // not set up on the deck
+    f.dictation = true;
+    assert(bigTalk(ui, f, a, DeckScope::View) == BigTalk::None);                         // needs act
+    assert(bigTalk(ui, f, mk("x", 2, Status::Exited), DeckScope::Act) == BigTalk::None);
+    BigButtons b = buttons();
+    assert(b.n == 3 && b.kind[1] == Hit::Talk && b.r[1].w == kBtnH && b.kind[2] == Hit::Focus);
+    assert(b.r[2].x == b.r[1].x + kBtnH + kBtnGap && b.r[2].x + b.r[2].w == S.w - kPadX);
+    bigOpen(ui, f, 0);
+    DeckCommand c = tap(S, ui, f, b.r[1], DeckScope::Act, 1000);
+    assert(c.cmd == DeckCmd::TalkStart && !strcmp(c.agent, "i") && !strcmp(ui.talkId, "i"));
+    assert(bigTalk(ui, f, f.agents[1], DeckScope::Act) == BigTalk::Offer);               // the others still offer it
+    b = buttons();
+    assert(b.n == 2 && b.kind[1] == Hit::Talk && b.r[1].x + b.r[1].w == S.w - kPadX);   // listening: the wide one
+    std::vector<uint16_t> buf(S.w * S.h);
+    Canvas cv{buf.data(), S.w, S.h};
+    PanelInput in{&f, LinkState::Live, "x", DeckScope::Act, 4000, f.serverTime, &ui, 0, nullptr};
+    BigPanel(S).draw(cv, in);
+    const Theme T = deckTheme(false);
+    assert(buf[(b.r[1].y + 3) * S.w + b.r[1].x + 3] == T.accent);                       // in orange
+    c = tap(S, ui, f, b.r[1], DeckScope::Act, 5000);                                    // stop: the words go in
+    assert(c.cmd == DeckCmd::TalkStop && !strcmp(c.agent, "i") && !ui.talkId[0]);
+    assert(!strcmp(ui.enterId, "i") && ui.enterUntil > 5000 + kEnterOfferMs - 100);
+    b = buttons();
+    assert(b.n == 3 && b.kind[1] == Hit::Talk && b.kind[2] == Hit::Enter);
+    BigPanel(S).draw(cv, in);
+    c = tap(S, ui, f, b.r[2], DeckScope::Act, 6000);
+    assert(c.cmd == DeckCmd::TalkEnter && !strcmp(c.agent, "i") && !ui.enterId[0]);
+    // When the loop stops it: leaving the card, another card, a question
+    // taking over the screen, or two minutes.
+    snprintf(ui.talkId, sizeof ui.talkId, "%s", "i");
+    ui.talkSince = 7000;
+    ui.screen = Screen::Card;
+    assert(!talkShouldStop(ui, 8000));
+    assert(talkShouldStop(ui, 7000 + kTalkMaxMs));
+    ui.screen = Screen::Prompt;
+    assert(talkShouldStop(ui, 8000));
+    ui.screen = Screen::Card;
+    snprintf(ui.openId, sizeof ui.openId, "%s", "j");
+    assert(talkShouldStop(ui, 8000));
+    bigHome(ui);
+    assert(talkShouldStop(ui, 8000));
+    c = talkStopFor(ui, 9000);
+    assert(c.cmd == DeckCmd::TalkStop && !strcmp(c.agent, "i") && !ui.talkId[0] && !strcmp(ui.enterId, "i"));
+    assert(!talkShouldStop(ui, 9000));
+    // An agent that exits while you talk keeps its stop button.
+    snprintf(ui.talkId, sizeof ui.talkId, "%s", "i");
+    f.agents[0].status = Status::Exited;
+    assert(bigTalk(ui, f, f.agents[0], DeckScope::Act) == BigTalk::Listening);
+    f.agents[0].status = Status::Idle;
+    // A start the deck refused: not listening, and says why.
+    ui.cmdSeq = 7;
+    ui.cmdKind = DeckCmd::TalkStart;
+    bigResult(ui, 7, 409, 10000);
+    assert(!ui.talkId[0] && !strcmp(ui.toast, "dictation is off on the Mac"));
+    ui.cmdSeq = 8;
+    ui.cmdKind = DeckCmd::TalkEnter;
+    bigResult(ui, 8, 422, 10000);
+    assert(!strcmp(ui.toast, "press return on the Mac"));
+  }
   printf("ok  big layout\n");
   return 0;
 }

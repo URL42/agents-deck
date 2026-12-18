@@ -595,7 +595,7 @@ func (s *Session) push(full bool) error {
 	if full {
 		s.sent = nil
 		if err := s.send(&linkpb.Frame{Body: &linkpb.Frame_SnapshotBegin{SnapshotBegin: &linkpb.SnapshotBegin{
-			Server:     &linkpb.Server{Name: st.Server.Name, Version: st.Server.Version, TimeMs: st.Server.Time.UnixMilli(), UtcOffsetS: utcOffset()},
+			Server:     &linkpb.Server{Name: st.Server.Name, Version: st.Server.Version, TimeMs: st.Server.Time.UnixMilli(), UtcOffsetS: utcOffset(), Dictation: st.Server.Dictation},
 			AgentCount: uint32(len(st.Agents)),
 		}}}); err != nil {
 			return err
@@ -796,6 +796,7 @@ var Routes = map[string]string{
 	"add_live":       "POST /v1/live/{session}/add",
 	"handoff":        "POST /v1/agents/{id}/handoff",
 	"hatch_pet":      "POST /v1/agents/{id}/pet/hatch",
+	"dictate":        "POST /v1/agents/{id}/dictate",
 
 	"list_accounts": "GET /v1/accounts",
 }
@@ -956,6 +957,17 @@ func (s *Session) command(f *linkpb.Frame) error {
 		method, path = http.MethodPost, agentPath(b.Interrupt.AgentId, "interrupt")
 	case *linkpb.Frame_Dismiss:
 		method, path = http.MethodPost, agentPath(b.Dismiss.AgentId, "dismiss")
+	case *linkpb.Frame_Dictate:
+		do := ""
+		switch b.Dictate.Action {
+		case linkpb.DictateDo_DICTATE_START:
+			do = "start"
+		case linkpb.DictateDo_DICTATE_STOP:
+			do = "stop"
+		case linkpb.DictateDo_DICTATE_ENTER:
+			do = "enter"
+		}
+		method, path, body = http.MethodPost, agentPath(b.Dictate.AgentId, "dictate"), map[string]string{"do": do}
 	case *linkpb.Frame_HatchPet:
 		method, path = http.MethodPost, agentPath(b.HatchPet.AgentId, "pet/hatch")
 	case *linkpb.Frame_Resume:

@@ -306,6 +306,7 @@ go over Bluetooth: a board updates over Wi-Fi or the cable. More in
 | boards over Bluetooth | yes (the app) | not yet | not yet |
 | start agents with `agentctl new`, restore after a restart | yes (needs tmux) | yes (needs tmux) | not yet: needs tmux |
 | jump to the agent's terminal | iTerm2, Orca, cmux, Rex, Codex app | where the harness supports it | not yet |
+| talk to an agent from a 4" board, through a dictation app on the Mac ([how](docs/features.md#talk-to-an-agent)) | yes | not yet | not yet |
 | updates itself | yes | yes (the `.deb` tells you; your package manager installs) | yes, when installed with the installer (the `.zip` tells you) |
 | signed by the platform | notarized by Apple, once the project's certificate is set up | no platform signing | not yet: SmartScreen warns |
 

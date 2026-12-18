@@ -154,6 +154,46 @@ To have every one join by itself, set **Put them on the deck** to **automaticall
 
 Their **usage** (the weekly limits) reaches the deck only from sessions that run the deck's status line. Agents the deck starts always do. To have every Claude session report it, turn on **Report usage from every Claude session** in Settings, Agents: the deck adds its status line to each Claude account's own `settings.json` (a copy of the file is kept next to it as `settings.json.agents-deck.bak`). Your own status line still shows, run after the deck's. Turning it off puts the status line you had back. A session already running may need to start again to pick it up.
 
+## Talk to an agent
+
+On a 4" board (LCD-4, LCD-4B), an agent's card can have a microphone button beside **back**:
+- Tap it and the Mac brings that agent's terminal to the front, and your dictation app starts
+  listening.
+- Talk. The button turns orange and says how long it has been listening.
+- Tap it again: the app stops and types your words into the agent's prompt.
+- For the next 30 seconds the card offers **send**, which presses Return there. Look at the words
+  first, on the Mac or on the card's screen.
+
+Leaving the card while it listens stops it, so the words still land in that agent. The deck also
+stops by itself after two minutes, in case the board loses its connection.
+
+The listening is done by the Mac's microphone and your dictation app, not by the board. The
+deck never hears or sends the audio itself, so where your words go is up to the app. Set the app
+up in `config.json`; dictation is off until you do. Any app that starts and stops listening from a
+link works. For example, [Wispr Flow](https://wisprflow.ai) (its hands-free mode):
+
+```json
+"dictation": {
+  "app": "com.electron.wispr-flow",
+  "start": "wispr-flow://start-hands-free",
+  "stop": "wispr-flow://stop-hands-free",
+  "maxSeconds": 120
+}
+```
+
+`app` is the app's bundle id; the deck opens the links in the background (`open -g`), so the focus,
+and the words, stay in the agent's terminal.
+
+**send** works where the deck can type: agents it started, and agents in Rex, cmux, herdr and Orca.
+For a Claude session started by hand in another terminal, or a session in the Claude or Codex app,
+the words still land, but press Return on the Mac. **send** is refused while the agent asks a
+question, since Return would pick its highlighted answer. If the agent starts asking while you
+talk, the card gives way to the question and the deck stops listening: your words land in the
+question's input, so look before you answer. Boards need the `act` scope; any device with `act`
+can turn on the Mac's dictation this way.
+
+The API is `POST /v1/agents/{id}/dictate` ([protocol.md](protocol.md)).
+
 ## MCP: one agent runs the others
 
 The deck is an MCP server, so one agent (Claude Code, for example) can orchestrate the others: list

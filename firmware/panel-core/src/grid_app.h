@@ -187,8 +187,14 @@ static void send(const DeckCommand& c) {
 #ifdef agentsdeck_link_v1_Frame_hatch_pet_tag
     case DeckCmd::Hatch:     ui.cmdSeq = deck_hatch_pet(link(), c.agent); break;
 #endif
+#ifdef agentsdeck_link_v1_Frame_dictate_tag
+    case DeckCmd::TalkStart: ui.cmdSeq = deck_dictate(link(), c.agent, agentsdeck_link_v1_DictateDo_DICTATE_START); break;
+    case DeckCmd::TalkStop:  ui.cmdSeq = deck_dictate(link(), c.agent, agentsdeck_link_v1_DictateDo_DICTATE_STOP); break;
+    case DeckCmd::TalkEnter: ui.cmdSeq = deck_dictate(link(), c.agent, agentsdeck_link_v1_DictateDo_DICTATE_ENTER); break;
+#endif
     default: return;
   }
+  ui.cmdKind = c.cmd;
   PANEL_LOG("command %d for %s, seq %u", (int)c.cmd, c.agent, (unsigned)ui.cmdSeq);
 }
 
@@ -430,6 +436,20 @@ static inline void gridAppLoop() {
   if (restartAt && (int32_t)(millis() - restartAt) >= 0) ESP.restart();   // the board's panel asked
   touchPump();
   buttonPump();
+  if (talkShouldStop(ui, millis())) {
+    DeckCommand c = talkStopFor(ui, millis());
+    send(c);
+    dirty = true;
+  }
+  if (ui.enterId[0] && (int32_t)(millis() - ui.enterUntil) >= 0) {   // "send" offered long enough
+    ui.enterId[0] = '\0';
+    dirty = true;
+  }
+  if (ui.talkId[0]) {                       // the seconds on "listening"
+    static uint32_t shown = 0;
+    const uint32_t s = (millis() - ui.talkSince) / 1000;
+    if (s != shown) { shown = s; dirty = true; }
+  }
   // The motion sensor: every sample since the last loop (the board reads it
   // every 2 ms on its own, so a short knock is not missed while a frame draws).
   if (board.accel) {

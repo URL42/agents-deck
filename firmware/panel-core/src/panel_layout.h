@@ -60,7 +60,7 @@ enum class Screen : uint8_t { Home, Card, Prompt };
 // What lies under a point.
 // NeedsYou: the "Needs you" screen's mark among the page bars.
 // ConfirmYes, ConfirmNo: the two buttons of "interrupt?" over a card.
-enum class Hit : uint8_t { None, Tile, PageBar, Focus, Interrupt, Stop, Option, Send, Resume, NeedsYou, ConfirmYes, ConfirmNo, Hatch, Back };
+enum class Hit : uint8_t { None, Tile, PageBar, Focus, Interrupt, Stop, Option, Send, Resume, NeedsYou, ConfirmYes, ConfirmNo, Hatch, Back, Talk, Enter };
 
 struct PanelHit {
   Hit kind = Hit::None;
@@ -212,6 +212,14 @@ struct PanelUi {
   int selected = -1;           // big panels: the prompt's chosen option (sent with "send")
   uint32_t stopArmedUntil = 0; // big panels: "tap again to stop" until then
 
+  // Talking to an agent (big panels, Server.dictation): the dictation app on
+  // the Mac listens for talkId; once stopped, "send" (Return) is offered for
+  // enterId until enterUntil. Leaving talkId's card stops it (grid_app.h).
+  char talkId[12] = "";
+  uint32_t talkSince = 0;
+  char enterId[12] = "";
+  uint32_t enterUntil = 0;
+
   // On Wi-Fi or Bluetooth (the firmware sets it from net_link.h): home shows
   // a small mark, and a grid home keeps a row at the bottom for it. ble: the
   // mark is Bluetooth's.
@@ -223,6 +231,7 @@ struct PanelUi {
   uint32_t toastUntil = 0;
   bool backAfterToast = false; // answered: home when "sent" ends
   uint32_t cmdSeq = 0;         // the command waiting for its Result
+  DeckCmd cmdKind = DeckCmd::None;   // what that command was
 
   ControlUi ctl;               // the board's panel (control_panel.h)
   FunUi fun;                   // the motion tricks (boards with a motion sensor)
@@ -231,6 +240,30 @@ struct PanelUi {
 static inline void uiToast(PanelUi& ui, const char* text, uint32_t ms, uint32_t forMs = kToastMs) {
   snprintf(ui.toast, sizeof ui.toast, "%s", text);
   ui.toastUntil = ms + forMs;
+}
+
+// The board stops talking to an agent by itself after this long (the deck
+// does too, after its maxSeconds, 120 by default).
+constexpr uint32_t kTalkMaxMs = 120000;
+
+// Talking to an agent whose card isn't open any more (back, BOOT, a swipe, a
+// question that took over the screen), or for too long: time to stop, so the
+// words land in it and the mic goes off.
+static inline bool talkShouldStop(const PanelUi& ui, uint32_t ms) {
+  if (!ui.talkId[0]) return false;
+  return ui.screen != Screen::Card || strcmp(ui.openId, ui.talkId) || ms - ui.talkSince >= kTalkMaxMs;
+}
+
+// Stop talking to ui.talkId: the command to send. "send" is offered for that
+// agent's words a while after.
+static inline DeckCommand talkStopFor(PanelUi& ui, uint32_t ms) {
+  DeckCommand c;
+  c.cmd = DeckCmd::TalkStop;
+  snprintf(c.agent, sizeof c.agent, "%s", ui.talkId);
+  snprintf(ui.enterId, sizeof ui.enterId, "%s", ui.talkId);
+  ui.enterUntil = ms + kEnterOfferMs;
+  ui.talkId[0] = '\0';
+  return c;
 }
 
 struct PanelInput {

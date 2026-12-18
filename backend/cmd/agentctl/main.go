@@ -1252,6 +1252,7 @@ func serve(args []string) error {
 			return err
 		}
 		d.Isolated = paths.Separate()
+		st.Dictation = d.Cfg.Dictation.On()
 		if d.Isolated {
 			log.Printf("test deck (%s): not watching other apps (Orca, cmux, herdr, Rex, Codex, Claude sessions started elsewhere)", paths.Data())
 		}
