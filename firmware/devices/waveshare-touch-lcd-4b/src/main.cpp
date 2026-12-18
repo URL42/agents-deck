@@ -42,7 +42,7 @@
 #define LCD4B_ROTATE_180 0
 #endif
 #ifndef LCD4B_BL_INVERT
-#define LCD4B_BL_INVERT 0
+#define LCD4B_BL_INVERT 1
 #endif
 static_assert(LCD4B_BOUNCE_PX > 0 && LCD4B_BOUNCE_PX % 480 == 0 && (480 * 480) % LCD4B_BOUNCE_PX == 0,
               "LCD4B_BOUNCE_PX: whole lines that divide the frame");
@@ -63,7 +63,8 @@ constexpr int kDataPins[16] = {40, 41, 42, 2, 1,           // B0..B4
                                21, 8, 18, 45, 38, 39,      // G0..G5
                                10, 11, 12, 13, 14};        // R0..R4
 
-constexpr int BL_FREQ = 20000, BL_BITS = 10;
+// Waveshare's BSP for this board: 5 kHz, 10 bits, inverted (duty 0 is brightest).
+constexpr int BL_FREQ = 5000, BL_BITS = 10;
 
 // ---------------------------------------------------------------- display
 // The ST7701's init goes over 9-bit 3-wire SPI bit-banged through the TCA9554

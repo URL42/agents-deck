@@ -41,7 +41,7 @@ it fails with `No module named 'SCons.Tool.FortranCommon'`, see the fix in
 |---|---|---|
 | `LCD4B_BOUNCE_PX` | 4800 | pixels in each of the two RGB bounce buffers (whole lines that divide the frame) |
 | `LCD4B_ROTATE_180` | 0 | turn the image and the touch 180°. The 4B's panel is upright; the LCD-4's isn't |
-| `LCD4B_BL_INVERT` | 0 | backlight brightest at PWM duty 0 |
+| `LCD4B_BL_INVERT` | 1 | backlight brightest at PWM duty 0, as on this board |
 
 ## Hardware
 
@@ -55,7 +55,7 @@ and the `01_HelloWorld` demo). They differ from the LCD-4's almost everywhere:
 | ST7701 init (3-wire SPI) | through the TCA9554: CS EXIO0, SDA EXIO1, SCK EXIO2; Arduino_GFX `st7701_type1_init_operations`, the LCD-4's |
 | I²C | SDA 47, SCL 48: TCA9554 0x20, GT911 touch 0x5D, ES8311, ES7210, QMI8658, PCF85063, AXP2101 |
 | TCA9554 | EXIO3 speaker amplifier (kept off), EXIO5 touch reset, EXIO6 touch INT, EXIO7 LCD reset |
-| backlight | GPIO 4, PWM, brightest at full duty |
+| backlight | GPIO 4, PWM at 5 kHz, inverted (duty 0 is brightest), as in Waveshare's BSP (`bsp_display_brightness_set`) |
 | audio (unused) | I²S MCLK 5, BCLK 16, LRCK 7, mic in 15, speaker out 6 |
 | BOOT | GPIO 0 |
 
