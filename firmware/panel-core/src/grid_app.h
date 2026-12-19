@@ -8,10 +8,12 @@
 #if defined(ARDUINO)
 #include <Arduino.h>
 #include <DeckLink.h>
+#include <Preferences.h>
 #include <esp_heap_caps.h>
 
 #include <new>
 
+#include "chime.h"
 #include "deck_model.h"
 #include "panel_layout.h"
 
@@ -54,6 +56,10 @@ struct GridBoard {
   // A board that composes a frame from two pictures side by side as it sends
   // it (home's pages sliding, page_slide.h; nullptr: the layout composes it on the canvas).
   void (*pushSplit)(const FrameSplit& s);
+  // A board with a speaker: play one of the sounds (chime.h) without waiting
+  // for it (nullptr: no speaker, and no Sound switch on the panel). begin()
+  // sets it back to nullptr when the speaker doesn't start.
+  void (*chime)(Chime kind);
 };
 
 namespace grid_app {
@@ -75,6 +81,8 @@ static uint32_t lastHeardMs = 0;          // the last frame from the deck
 static const char* firmwareVersion = "";
 static const char* boardId = "";
 static uint32_t restartAt = 0;            // the panel's restart: when to do it (0: never)
+static ChimeWatch* chimes = nullptr;       // when to play a sound: in PSRAM, on a board with a speaker
+static bool soundOn = true;                // the panel's Sound switch, kept in NVS ("panel"/"sound")
 
 // The link the screen follows: USB, or Wi-Fi once that is up (net_link.h).
 static deck_link_t* link() { return net_link::active(); }
@@ -106,7 +114,11 @@ static void onFrame(deck_link_t* ctx, const deck_frame_t* f) {
   }
 #endif
   if (f->which_body == agentsdeck_link_v1_Frame_magic_tag) onMagic(f->body.magic);   // before the agent changes it brings
-  if (deckApply(*fleet, *f, millis())) dirty = true;
+  if (deckApply(*fleet, *f, millis())) {
+    dirty = true;
+    // The open card's or reading page's agent: no "done" for what you're looking at.
+    if (chimes && fleet->have) chimeSee(*chimes, fleet->fleet, ui.screen != Screen::Home ? ui.openId : "", millis());
+  }
   ui.usage = fleet->fleet.limitCount > 0;  // the usage readout's row (layout_big.h)
   if (fleet->newWaiting) fleet->newWaiting = false;
 }
@@ -150,7 +162,10 @@ static void onWelcome(deck_link_t* ctx, const char* name, agentsdeck_link_v1_Sco
   // A deck on USB takes over at once (and pairs the board for Wi-Fi when it needs to).
   if (ctx == deck.core()) net_link::usbWelcome(approved, name);
   else net_link::netWelcome(ctx, approved, name);
-  if (ctx == link()) snprintf(deviceName, sizeof deviceName, "%s", name);
+  if (ctx == link()) {
+    snprintf(deviceName, sizeof deviceName, "%s", name);
+    if (chimes) chimeReset(*chimes);       // a deck (re)connected: its snapshot is how things are, not news
+  }
   dirty = true;
 }
 
@@ -168,6 +183,7 @@ static void onCertIssued(deck_link_t*, uint32_t seq, const agentsdeck_link_v1_Ce
 // The screen's link changed (USB, Wi-Fi, Bluetooth): start the fleet and the screen
 // over (home); the new link sends a snapshot. A toast stays.
 static void onSwitched(NetVia via) {
+  if (chimes) chimeReset(*chimes);         // the new link's first snapshot is how things are, not news
   fleet->~DeckFleet();
   new (fleet) DeckFleet();
   PanelUi fresh;
@@ -281,6 +297,8 @@ static void render() {
   ci.upSec = ms / 1000;
   ci.imu = ui.fun.role == 2 && board.accel != nullptr;   // the Magic trick tile: when the deck made it the receiver
   ci.magicOn = ui.fun.magic;
+  ci.soundOn = soundOn;
+  ui.ctl.speaker = chimes != nullptr;        // the Sound tile (set every frame: the magic trick resets the panel)
   PanelInput in{f, notice ? LinkState::Connecting : shown, deviceName, scope(), ms, deckNowEpoch(*fleet, ms), &ui, (ms - lastHeardMs) / 1000, &net, &ci};
   in.rowsOk = board.pushRows != nullptr;
   in.splitOk = board.pushSplit != nullptr;
@@ -314,6 +332,16 @@ static void panelAct() {
     case ControlAct::Wifi: net_link::setWifiSwitch(!net_link::wifiSwitch()); break;
     case ControlAct::Ble:  net_link::setBleSwitch(!net_link::bleSwitch()); break;
     case ControlAct::Restart: restartAt = millis() + 400; break;   // "restarting" shows first
+    case ControlAct::Sound: {
+      soundOn = !soundOn;
+      Preferences p;
+      if (p.begin("panel", false)) {
+        p.putBool("sound", soundOn);
+        p.end();
+      }
+      if (soundOn && chimes) board.chime(Chime::Done);   // so you hear how loud it is
+      break;
+    }
     case ControlAct::Magic:
       if (ui.fun.magic) {                      // off: the agents are back where they were
         if (ui.fun.taken) ui.fun.stashDue = true;
@@ -416,6 +444,16 @@ static inline void gridAppSetup(const GridBoard& b, const char* firmware) {
   PANEL_LOG("panel: %s, display %s, fleet %u B, frame %s, strips %s, psram free %u", b.type, shown ? "up" : "FAILED",
             (unsigned)sizeof(DeckFleet), frame ? "ok" : "none", strip ? "yes" : "no", (unsigned)ESP.getFreePsram());
   if (board.brightness) board.brightness(board.brightActive);
+  // A speaker (board.begin() clears board.chime when it has none that works).
+  if (board.chime) {
+    void* cm = heap_caps_calloc(1, sizeof(ChimeWatch), MALLOC_CAP_SPIRAM);
+    if (cm) chimes = new (cm) ChimeWatch();
+    Preferences p;
+    if (p.begin("panel", false)) {         // read-write: a read-only open logs an error until the namespace exists
+      soundOn = p.getBool("sound", true);
+      p.end();
+    }
+  }
 
   DeckLinkConfig cfg = {};
 #ifdef PANEL_DEBUG
@@ -449,6 +487,11 @@ static inline void gridAppLoop() {
   if (restartAt && (int32_t)(millis() - restartAt) >= 0) ESP.restart();   // the board's panel asked
   touchPump();
   buttonPump();
+  // A sound due (chime.h); dropped while the Sound switch is off.
+  if (chimes) {
+    const Chime c = chimeTake(*chimes, millis());
+    if (c != Chime::None && soundOn) board.chime(c);
+  }
 #ifdef agentsdeck_link_v1_Frame_get_reply_tag
   if (ui.reply && ui.reply->want >= 0) {   // the last answer's next page (or its first)
     ui.reply->seq = deck_get_reply(link(), ui.reply->agent, (uint32_t)ui.reply->want);

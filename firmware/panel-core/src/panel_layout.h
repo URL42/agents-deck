@@ -90,12 +90,13 @@ struct ControlInfo {
   uint32_t upSec = 0;
   bool imu = false;            // a motion sensor: the magic trick tile
   bool magicOn = false;        // the trick is armed
+  bool soundOn = false;        // the board plays its sounds (chime.h); the tile shows when ControlUi.speaker
 };
 
 // What a touch on the panel asks the firmware to do.
-enum class ControlAct : uint8_t { None, Wifi, Ble, Restart, Magic };
+enum class ControlAct : uint8_t { None, Wifi, Ble, Restart, Magic, Sound };
 
-enum class ControlHit : uint8_t { None, Wifi, Ble, Restart, Magic };
+enum class ControlHit : uint8_t { None, Wifi, Ble, Restart, Magic, Sound };
 
 constexpr uint32_t kControlSettleMs = 220, kControlHoldMs = 1000;
 constexpr int kControlSlop = 6;
@@ -120,6 +121,7 @@ struct ControlUi {
   ControlHit pressed = ControlHit::None;
   bool holdFired = false;
   ControlAct act = ControlAct::None;   // for the firmware: it takes it and clears it
+  bool speaker = false;        // the board has a speaker: the Sound tile (the firmware sets it)
   // Grid homes (controlEdgeTouch): the finger that may become a pull. 0: none
   // yet, 1: it went down in the top strip at (ex, ey), 2: it is the screen's.
   uint8_t edge = 0;

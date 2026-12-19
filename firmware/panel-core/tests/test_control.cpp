@@ -169,6 +169,27 @@ int main() {
   assert(ui.ctl.act == ControlAct::Ble);
   ui.ctl.act = ControlAct::None;
 
+  // Sound: only on a board with a speaker (the firmware sets ControlUi.speaker), beside restart.
+  {
+    const BigPanel B4(specBig480());
+    const ControlGeom& g = B4.G;
+    assert(g.sound.h && !g.magic.h && g.sound.y == g.restart.y && g.sound.x > g.restart.x);
+    PanelUi u;
+    u.ctl.open = 1.f;
+    const int sx = g.sound.x + g.sound.w / 2, sy = g.sound.y + g.sound.h / 2;
+    B4.panelTouch(u, true, sx, sy, ms);
+    B4.panelTouch(u, false, sx, sy, ms + 60);
+    assert(u.ctl.act == ControlAct::None);                 // no speaker: nothing there
+    u.ctl.speaker = true;
+    B4.panelTouch(u, true, sx, sy, ms + 100);
+    B4.panelTouch(u, false, sx, sy, ms + 160);
+    assert(u.ctl.act == ControlAct::Sound);
+    // A board with a motion sensor has the magic trick there: no room for Sound.
+    const ControlGeom gi = controlGeom(480, 480, 16, 4.0f, true);
+    assert(gi.magic.h && !gi.sound.h);
+    assert(controlHit(gi, gi.magic.x + 5, gi.magic.y + 5, true) == ControlHit::Magic);
+  }
+
   // Restart: a short press does nothing, a 1 s hold asks once.
   tap(L, ui, G.restart, ms);
   assert(ui.ctl.act == ControlAct::None);

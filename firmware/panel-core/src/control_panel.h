@@ -5,7 +5,9 @@
 //
 //   header   the board's name on the deck; under it its Bluetooth name and type
 //   switches Wi-Fi and Bluetooth, two tiles: bright when on, outlined when off.
-//            A tap flips one (the firmware keeps it across restarts)
+//            A tap flips one (the firmware keeps it across restarts). On a board
+//            with a speaker and no motion sensor, Sound beside restart, the same
+//            kind of switch
 //   link     how the board reaches the deck now, and the deck's preference
 //   facts    firmware, id, what the deck shows, how long the board has been up
 //   restart  held for 1 s, like stop on an agent's card
@@ -21,6 +23,7 @@ struct ControlGeom {
   int w, h, m, pad, gap, r;
   int headY, nameH;
   Rect wifi, ble, magic, restart;   // a 2 x 2 grid; magic: h 0 on a board without a motion sensor
+  Rect sound;                       // beside restart where magic isn't (shown when ControlUi.speaker); else h 0
   Rect link;                        // the small line: how it reaches the deck
   int versionY;                     // the firmware version, at the bottom
   int handleY;
@@ -50,13 +53,14 @@ static inline ControlGeom controlGeom(int w, int h, int m, float diagIn = 0, boo
   g.wifi = Rect{m, y, tileW, tileH};
   g.ble = Rect{m + tileW + g.gap, y, tileW, tileH};
   y += tileH + g.gap;
-  // The second row: the magic trick and restart, the same size; restart alone
-  // (at the left) on a board without a motion sensor.
+  // The second row: the magic trick and restart, the same size; restart at
+  // the left on a board without a motion sensor, and Sound's place beside it.
   if (imu) {
     g.magic = Rect{m, y, tileW, tileH};
     g.restart = Rect{m + tileW + g.gap, y, tileW, tileH};
   } else {
     g.restart = Rect{m, y, tileW, tileH};
+    g.sound = Rect{m + tileW + g.gap, y, tileW, tileH};
   }
   y += tileH + (big ? 16 : 10);
   g.link = Rect{m, y, w - 2 * m, big ? 40 : 32};
@@ -65,10 +69,11 @@ static inline ControlGeom controlGeom(int w, int h, int m, float diagIn = 0, boo
   return g;
 }
 
-static inline ControlHit controlHit(const ControlGeom& g, int x, int y) {
+static inline ControlHit controlHit(const ControlGeom& g, int x, int y, bool speaker = false) {
   if (g.wifi.contains(x, y)) return ControlHit::Wifi;
   if (g.ble.contains(x, y)) return ControlHit::Ble;
   if (g.magic.h && g.magic.contains(x, y)) return ControlHit::Magic;
+  if (speaker && g.sound.h && g.sound.contains(x, y)) return ControlHit::Sound;
   if (g.restart.contains(x, y)) return ControlHit::Restart;
   return ControlHit::None;
 }
@@ -102,7 +107,7 @@ static inline bool controlTouch(ControlUi& u, const ControlGeom& g, bool touchin
       u.open0 = u.open;
       u.velocity = 0;
       u.downMs = u.lastMs = ms;
-      u.pressed = u.open > 0.99f ? controlHit(g, x, y) : ControlHit::None;
+      u.pressed = u.open > 0.99f ? controlHit(g, x, y, u.speaker) : ControlHit::None;
       return true;
     }
     const int dy = y - u.y0;
@@ -141,6 +146,7 @@ static inline bool controlTouch(ControlUi& u, const ControlGeom& g, bool touchin
     else if (u.pressed == ControlHit::Wifi) u.act = ControlAct::Wifi;
     else if (u.pressed == ControlHit::Ble) u.act = ControlAct::Ble;
     else if (u.pressed == ControlHit::Magic) u.act = ControlAct::Magic;
+    else if (u.pressed == ControlHit::Sound) u.act = ControlAct::Sound;
   }
   u.pressed = ControlHit::None;
   return true;
@@ -206,6 +212,8 @@ static const char* const kIconUsb[] = {".....#.....", "....###....", "...#####..
 static const char* const kIconWand[] = {"......#..", "....#.#.#", ".....###.", "....##.##", ".....###.", "....##.#.", "...##....", "..##.....", ".##......", "##......."};
 // A turning arrow: restart.
 static const char* const kIconRestart[] = {"..####.#.", ".#....##.", "#....###.", "#........", "#........", "#.......#", ".#.....#.", "..#####.."};
+// A speaker with two waves.
+static const char* const kIconSound[] = {"...#.....", "..##..#..", "####...#.", "####.#.#.", "####.#.#.", "####...#.", "..##..#..", "...#....."};
 static const char* const kIconBle[] = {"...#...", "...##..", "#..#.#.", ".#.##..", "..##...", ".#.##..", "#..#.#.", "...##..", "...#..."};
 
 static inline void pixels(Canvas& c, const char* const* rows, int n, int x, int y, int cell, uint16_t col) {
@@ -273,6 +281,11 @@ static inline void controlDraw(Canvas& c, const ControlGeom& g, const Theme& T, 
   if (g.magic.h)
     switchTile(c, g, T, g.magic, oy, kIconWand, 10, "Magic trick", true, info.magicOn, u.pressed == ControlHit::Magic,
                info.magicOn ? "knock to reveal" : "tap to arm");
+
+  // Sound (a board with a speaker): the chimes on or off.
+  if (u.speaker && g.sound.h)
+    switchTile(c, g, T, g.sound, oy, kIconSound, 8, "Sound", true, info.soundOn, u.pressed == ControlHit::Sound,
+               info.soundOn ? "chimes on" : "quiet");
 
   // Restart: a tile held for 1 s; a bar along its bottom fills while it is held.
   {

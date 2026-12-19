@@ -224,6 +224,22 @@ The numbers come from Claude Code's and Codex's own reports, so they move only w
 account runs. Sessions you started yourself report only with **Report usage from every Claude
 session** on (Settings, Agents).
 
+## Sounds on a 4" board
+
+A board with a speaker (the 4" LCD-4B) plays a short sound when something happens that you'd want to
+know without looking:
+
+- **ask**, two notes going up: an agent started waiting on you (a question, a permission prompt);
+- **done**, two softer notes coming down: an agent finished with an answer you haven't seen, unless
+  its card or reading page is open on the board;
+- **error**, one low note twice: an agent went into the error state.
+
+Only changes while the board is connected count: plugging it in, or a link that comes back, is quiet.
+Changes close together make one sound, the most important, and sounds are at least 1.5 s apart. The
+**Sound** switch on the board's panel (pull down from the top edge) turns them off and on; the board
+keeps it across restarts, and turning it on plays "done" so you hear the volume. The sounds are made on
+the board, so they need nothing from the deck.
+
 ## MCP: one agent runs the others
 
 The deck is an MCP server, so one agent (Claude Code, for example) can orchestrate the others: list
