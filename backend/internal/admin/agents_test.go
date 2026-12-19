@@ -36,6 +36,12 @@ func fakeProbe(root string) probe {
 			}
 			return ""
 		},
+		rexBin: func() string {
+			if f := filepath.Join(bin, "rex"); isProgram(f) {
+				return f
+			}
+			return ""
+		},
 		herdrSock: func() []string { return nil },
 		env:       func(string) string { return "" },
 	}
@@ -208,6 +214,30 @@ func TestToolsHerdrAndCmux(t *testing.T) {
 	}
 	p.herdrSock = func() []string { return []string{"/tmp/example.sock"} }
 	if r := rowOf(toolRows(p, map[string]any{}, map[string]int{}, false), "herdr"); r.Note != "" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// Rex: the app alone says the command is missing; with the command and no
+// agents it says they show up while Rex runs; agents on the deck connect it.
+func TestToolsRex(t *testing.T) {
+	root := t.TempDir()
+	p := fakeProbe(root)
+	if r := rowOf(toolRows(p, map[string]any{}, map[string]int{}, false), "rex"); r.Found || r.State != "missing" {
+		t.Fatalf("%+v", r)
+	}
+	mkdir(t, root, "Applications", "Rex.app")
+	if r := rowOf(toolRows(p, map[string]any{}, map[string]int{}, false), "rex"); !r.Found || !strings.Contains(r.Note, "rex command") {
+		t.Fatalf("%+v", r)
+	}
+	program(t, filepath.Join(root, "bin"), "rex")
+	if r := rowOf(toolRows(p, map[string]any{}, map[string]int{}, false), "rex"); !r.Found || !strings.Contains(r.Note, "while Rex runs") {
+		t.Fatalf("%+v", r)
+	}
+	if r := rowOf(toolRows(p, map[string]any{}, map[string]int{"rex": 2}, false), "rex"); r.State != "connected" || r.Agents != 2 || r.Note != "" {
+		t.Fatalf("%+v", r)
+	}
+	if r := rowOf(toolRows(p, map[string]any{"rex": false}, map[string]int{}, false), "rex"); r.State != "off" {
 		t.Fatalf("%+v", r)
 	}
 }

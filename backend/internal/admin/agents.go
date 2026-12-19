@@ -17,6 +17,7 @@ import (
 	"github.com/brushknight/agents-deck/backend/internal/herdr"
 	"github.com/brushknight/agents-deck/backend/internal/model"
 	"github.com/brushknight/agents-deck/backend/internal/orca"
+	"github.com/brushknight/agents-deck/backend/internal/rex"
 )
 
 // Tool is one place the deck finds agents (GET /admin/v1/agents).
@@ -53,11 +54,12 @@ var tools = []struct{ id, name, cfg string }{
 	{"tmux", "tmux", ""},
 	{"herdr", "herdr", "herdr"},
 	{"cmux", "cmux", "cmux"},
+	{"rex", "Rex", "rex"},
 }
 
 // probe looks for each tool the way the watcher that reads it does
 // (internal/daemon: codexwatch.go, orcawatch.go, herdrwatch.go,
-// cmuxwatch.go, live.go). Tests fill it with temp folders.
+// cmuxwatch.go, rexwatch.go, live.go). Tests fill it with temp folders.
 type probe struct {
 	home      string
 	goos      string
@@ -66,6 +68,7 @@ type probe struct {
 	binDirs   []string                     // where programs live that a service's short PATH misses
 	appDirs   []string                     // macOS app folders
 	orcaBin   func() string                // orca.Bin
+	rexBin    func() string                // rex.Bin
 	herdrSock func() []string              // herdr.Sockets
 	env       func(string) string
 }
@@ -79,7 +82,7 @@ func realProbe() probe {
 		home: home, goos: runtime.GOOS, lookPath: exec.LookPath, loginPath: loginLookPath,
 		binDirs: []string{"/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local", "bin"), filepath.Join(home, ".claude", "local")},
 		appDirs: []string{"/Applications", filepath.Join(home, "Applications")},
-		orcaBin: orca.Bin, herdrSock: herdr.Sockets, env: os.Getenv,
+		orcaBin: orca.Bin, rexBin: rex.Bin, herdrSock: herdr.Sockets, env: os.Getenv,
 	}
 }
 
@@ -245,6 +248,18 @@ func (p probe) look(id string, agents int, window float64) (found bool, detail, 
 			return false, "looked for the cmux app and " + p.short(state), ""
 		case agents == 0:
 			note = "Sessions in cmux missing? In cmux, set Socket Control Mode to Automation."
+		}
+	case "rex":
+		bin := p.rexBin()
+		add(p.short(bin))
+		add(p.short(p.app("Rex.app")))
+		switch {
+		case len(have) == 0:
+			return false, "looked for the rex command and the Rex app", ""
+		case bin == "":
+			note = "The deck reads Rex through its rex command, which isn't on this computer's PATH. Install Rex's command line tool to see its agents here."
+		case agents == 0:
+			note = "Claude Code sessions in Rex show up here while Rex runs."
 		}
 	}
 	return true, strings.Join(have, " · "), note
