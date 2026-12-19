@@ -6,7 +6,9 @@ The deck's 4×4 board on a [Waveshare ESP32-S3-Touch-LCD-4B](https://www.wavesha
 
 It is the [LCD-4's firmware](../waveshare-touch-lcd-4) on the 4B's wiring: the same screens, touch,
 pages, Needs you, card, prompts, board panel, Wi-Fi and Bluetooth. Its README shows and explains them.
-Only `src/main.cpp`, the board itself, is different. The speaker and microphone aren't used yet.
+Only `src/main.cpp`, the board itself, is different, plus `src/sound.cpp`: the speaker plays the
+deck's sounds (ask, done, error; [features.md](../../../docs/features.md#sounds-on-a-4-board)), with a
+Sound switch on the board's panel. The microphone isn't used yet.
 See [Tested](#tested) for what has run on a real board so far.
 
 ## Connect it
@@ -53,10 +55,10 @@ and the `01_HelloWorld` demo). They differ from the LCD-4's almost everywhere:
 |---|---|
 | ST7701 RGB | DE 17, VSYNC 3, HSYNC 46, PCLK 9; R 10 11 12 13 14; G 21 8 18 45 38 39; B 40 41 42 2 1 |
 | ST7701 init (3-wire SPI) | through the TCA9554: CS EXIO0, SDA EXIO1, SCK EXIO2; Arduino_GFX `st7701_type1_init_operations`, the LCD-4's |
-| I²C | SDA 47, SCL 48: TCA9554 0x20, GT911 touch 0x5D, ES8311, ES7210, QMI8658, PCF85063, AXP2101 |
-| TCA9554 | EXIO3 speaker amplifier (kept off), EXIO5 touch reset, EXIO6 touch INT, EXIO7 LCD reset |
+| I²C | SDA 47, SCL 48: TCA9554 0x20, GT911 touch 0x5D, ES8311 0x18, ES7210, QMI8658, PCF85063, AXP2101 |
+| TCA9554 | EXIO3 speaker amplifier (on only while a sound plays), EXIO5 touch reset, EXIO6 touch INT, EXIO7 LCD reset |
 | backlight | GPIO 4, PWM at 5 kHz, inverted (duty 0 is brightest), as in Waveshare's BSP (`bsp_display_brightness_set`) |
-| audio (unused) | I²S MCLK 5, BCLK 16, LRCK 7, mic in 15, speaker out 6 |
+| audio | I²S MCLK 5, BCLK 16, LRCK 7, speaker out 6 (ES8311 at 16 kHz, MCLK 256 × the rate); mic in 15 (unused) |
 | BOOT | GPIO 0 |
 
 The AXP2101 power chip is left at its power-on settings, as Waveshare's demos leave it.
@@ -66,7 +68,8 @@ The AXP2101 power chip is left at its power-on settings, as Waveshare's demos le
 On a real board (17 December 2026), over USB: the screen upright, touch lined up, the board panel
 opens from the top edge, and `agentctl link check` passes (Hello, subscribe once approved, pings,
 recovery from garbage on the line). With the deck: approved over USB, paired for Wi-Fi (certificate),
-a real agent's tile and card, and the pages sliding to Needs you and back.
+a real agent's tile and card, and the pages sliding to Needs you and back. On 19 December 2026: the
+three sounds through the speaker, and the panel's Sound switch.
 
 Not tested yet: answering a prompt from the board, the backlight dimming when idle, Wi-Fi and
 Bluetooth. They are the LCD-4's code, but this board hasn't run them.

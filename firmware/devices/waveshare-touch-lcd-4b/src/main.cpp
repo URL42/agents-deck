@@ -2,8 +2,8 @@
 // of tiles on the 480 x 480 screen, with touch.
 //
 // This file is the board: the ST7701 panel on RGB parallel, the GT911 touch,
-// the TCA9554 IO expander (resets, and the ST7701's 3-wire SPI), and the
-// backlight on GPIO 4. Everything else (Deck Link, the fleet, the layout, the
+// the TCA9554 IO expander (resets, the ST7701's 3-wire SPI, the speaker amp),
+// and the backlight on GPIO 4. The speaker is sound.cpp. Everything else (Deck Link, the fleet, the layout, the
 // touch UI) is panel-core's grid_app.h.
 //
 // The 4B has the LCD-4's panel, init sequence and timings, wired differently.
@@ -24,6 +24,7 @@
 
 #include "grid_app.h"
 #include "layout_big.h"
+#include "sound.h"
 
 #define FW_VERSION "0.1.0"
 
@@ -443,6 +444,11 @@ static void brightness(uint8_t level) {
   ledcWrite(PIN_BACKLIGHT, duty);
 }
 
+// The speaker's amplifier (sound.cpp calls it from loop() only).
+static void amp(bool on) {
+  if (haveTca) expander->digitalWrite(EXIO_AMP, on ? HIGH : LOW);
+}
+
 // ---------------------------------------------------------------- the board
 static bool boardBegin() {
   expanderInit();
@@ -455,6 +461,9 @@ static bool boardBegin() {
   gt911 = i2cPresent(ADDR_GT911) ? ADDR_GT911 : i2cPresent(ADDR_GT911_ALT) ? ADDR_GT911_ALT : 0;
   PANEL_LOG("lcd4b: tca9554 %s, gt911 0x%02X, backlight %s, rotate %d, backlight invert %d", haveTca ? "yes" : "NONE",
             gt911, backlight ? "ok" : "FAILED", LCD4B_ROTATE_180, LCD4B_BL_INVERT);
+  const bool speaker = haveTca && sound::begin(amp);
+  if (!speaker) grid_app::board.chime = nullptr;      // no Sound switch for a speaker that doesn't work
+  PANEL_LOG("lcd4b: speaker %s", speaker ? "ok" : "NONE");
 #ifdef PANEL_DEBUG
   diagBegin();
 #endif
@@ -475,6 +484,7 @@ void setup() {
   b.pushSplit = scan::pushSplit;
   b.touch = touch;
   b.brightness = brightness;
+  b.chime = sound::play;
   b.bootPin = PIN_BOOT;
   b.brightActive = 255;
   b.brightIdle = 60;
@@ -483,6 +493,7 @@ void setup() {
 
 void loop() {
   gridAppLoop();
+  sound::loop();
 #ifdef PANEL_DEBUG
   diagLoop();
 #endif
